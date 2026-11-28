@@ -28,7 +28,12 @@ public class ReglaDeteccion {
     public enum Accion { DESCARTAR, SUGERIR }
 
     /** Cómo se registraría el movimiento al aceptarlo. */
-    public enum Destino { GASTO, COMPRA, INGRESO, ABONO }
+    /**
+     * Cómo se registra: una compra o un gasto nuevos, un ingreso, un abono a una deuda, el pago
+     * de un gasto que ya estaba en el mes ({@code PAGO}) o plata entre cuentas propias
+     * ({@code TRASLADO}).
+     */
+    public enum Destino { GASTO, COMPRA, INGRESO, ABONO, PAGO, TRASLADO }
 
     @Id
     private UUID id;
@@ -106,8 +111,8 @@ public class ReglaDeteccion {
         if (accion == Accion.SUGERIR && destino != null) {
             boolean cuadra = switch (destino) {
                 case INGRESO -> entra;
-                case COMPRA, GASTO -> !entra;
-                case ABONO -> true;
+                case COMPRA, GASTO, PAGO -> !entra;
+                case ABONO, TRASLADO -> true;
             };
             if (!cuadra) {
                 return false;
@@ -128,7 +133,7 @@ public class ReglaDeteccion {
         return s.replaceAll("[\\s*@]", "");
     }
 
-    static String normalizar(String s) {
+    public static String normalizar(String s) {
         return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }

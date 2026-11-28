@@ -22,6 +22,7 @@ public final class DtosDetectados {
     /**
      * @param monto       con signo: positivo si entra, negativo si sale
      * @param motivo      por qué se resolvió solo: «Ya llegó por sms», «Ya está: Mercado»…
+     * @param cuentaId    la cuenta propia del banco que avisó (si el usuario la tiene anotada)
      */
     public record DetectadoDto(UUID id, MovimientoDetectado.Origen origen, String banco,
                                ClaseMovimiento clase, BigDecimal monto, LocalDate fecha,
@@ -30,16 +31,22 @@ public final class DtosDetectados {
                                String motivo, UUID duplicadoDe, String coincideTipo,
                                UUID coincideId, ReglaDeteccion.Destino sugerenciaDestino,
                                String sugerenciaCategoria, String sugerenciaNombre,
-                               UUID sugerenciaObjetivo, String texto, OffsetDateTime creado) {
+                               UUID sugerenciaObjetivo, String texto, OffsetDateTime creado,
+                               UUID cuentaId, String cuentaNombre) {
 
         public static DetectadoDto de(MovimientoDetectado d) {
+            return de(d, null);
+        }
+
+        public static DetectadoDto de(MovimientoDetectado d, com.axchisan.gastos.dominio.Cuenta c) {
             return new DetectadoDto(d.getId(), d.getOrigen(), d.getBanco(), d.getClase(),
                     d.montoConSigno(), d.getFecha(), d.getHora(), d.getCuenta(),
                     d.getContraparte(), d.getReferencia(), d.getEstado(), d.getMotivo(),
                     d.getDuplicadoDe(), d.getCoincideTipo(), d.getCoincideId(),
                     d.getSugerenciaDestino(), d.getSugerenciaCategoria(),
                     d.getSugerenciaNombre(), d.getSugerenciaObjetivo(), d.getTexto(),
-                    d.getCreatedAt());
+                    d.getCreatedAt(), c == null ? null : c.getId(),
+                    c == null ? null : c.getNombre());
         }
     }
 
@@ -88,6 +95,10 @@ public final class DtosDetectados {
             com.axchisan.gastos.dominio.MedioPago medio,
             UUID deudaId,
             UUID mesId,
-            Boolean siempre) {
+            Boolean siempre,
+            // El gasto del mes que se paga (destino PAGO).
+            UUID gastoId,
+            // La otra cuenta propia de un traslado (destino TRASLADO).
+            UUID cuentaId) {
     }
 }

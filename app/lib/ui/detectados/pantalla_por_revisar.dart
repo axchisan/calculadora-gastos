@@ -87,7 +87,9 @@ class _EstadoPorRevisar extends ConsumerState<PantallaPorRevisar> {
           descripcion: d.sugerenciaNombre,
           categoria: d.categoriaSugerida,
           tipoIngreso: d.tipoIngresoSugerido,
-          deudaId: d.sugerenciaObjetivo,
+          deudaId: d.sugerenciaDestino == DestinoDetectado.abono
+              ? d.sugerenciaObjetivo
+              : null,
         );
         hechos++;
       }

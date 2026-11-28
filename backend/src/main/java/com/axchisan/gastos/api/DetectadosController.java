@@ -8,10 +8,12 @@ import com.axchisan.gastos.api.dto.DtosDetectados.DescartarRequest;
 import com.axchisan.gastos.api.dto.DtosDetectados.DetectadoDto;
 import com.axchisan.gastos.api.dto.DtosDetectados.ExtractoRequest;
 import com.axchisan.gastos.api.dto.DtosDetectados.ReglaDto;
+import com.axchisan.gastos.dominio.Cuenta;
 import com.axchisan.gastos.dominio.MovimientoDetectado;
 import com.axchisan.gastos.seguridad.UsuarioActual;
 import com.axchisan.gastos.servicio.ServicioDetectados;
 import com.axchisan.gastos.servicio.ServicioDetectados.ResumenImportacion;
+import com.axchisan.gastos.servicio.ServicioMovimientos;
 import com.axchisan.gastos.servicio.ServicioSueldo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,7 +30,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -47,8 +52,20 @@ public class DetectadosController {
     @Operation(summary = "La bandeja; por defecto, lo pendiente")
     public List<DetectadoDto> listar(
             @RequestParam(required = false) List<MovimientoDetectado.Estado> estado) {
-        return servicio.listar(UsuarioActual.id(), estado).stream()
-                .map(DetectadoDto::de).toList();
+        UUID usuarioId = UsuarioActual.id();
+        Map<String, Optional<Cuenta>> porBanco = new HashMap<>();
+        return servicio.listar(usuarioId, estado).stream()
+                .map(d -> DetectadoDto.de(d, porBanco.computeIfAbsent(
+                        d.getBanco() == null ? "" : d.getBanco(),
+                        b -> servicio.cuentaDelBanco(usuarioId, b)).orElse(null)))
+                .toList();
+    }
+
+    @GetMapping("/{id}/por-pagar")
+    @Operation(summary = "Gastos del mes del movimiento con algo por pagar, los del mismo valor "
+            + "primero")
+    public List<ServicioMovimientos.PorPagar> porPagar(@PathVariable UUID id) {
+        return servicio.porPagarPara(UsuarioActual.id(), id);
     }
 
     @PostMapping("/avisos")
@@ -56,7 +73,9 @@ public class DetectadosController {
     public ResponseEntity<AvisoResponse> aviso(@Valid @RequestBody AvisoRequest peticion) {
         var r = servicio.recibirAviso(UsuarioActual.id(), peticion.origen(), peticion.texto());
         var cuerpo = new AvisoResponse(r.resultado().name(),
-                r.detectado() == null ? null : DetectadoDto.de(r.detectado()));
+                r.detectado() == null ? null : DetectadoDto.de(r.detectado(),
+                        servicio.cuentaDelBanco(UsuarioActual.id(), r.detectado().getBanco())
+                                .orElse(null)));
         return ResponseEntity.status(r.resultado() == ServicioDetectados.Resultado.NUEVO
                 ? HttpStatus.CREATED : HttpStatus.OK).body(cuerpo);
     }
@@ -80,7 +99,7 @@ public class DetectadosController {
         return DetectadoDto.de(servicio.aceptar(UsuarioActual.id(), id,
                 new ServicioDetectados.Aceptacion(p.destino(), p.descripcion(), p.categoria(),
                         p.tipoIngreso(), p.medio(), p.deudaId(), p.mesId(),
-                        Boolean.TRUE.equals(p.siempre()))));
+                        Boolean.TRUE.equals(p.siempre()), p.gastoId(), p.cuentaId())));
     }
 
     @PostMapping("/{id}/descartar")

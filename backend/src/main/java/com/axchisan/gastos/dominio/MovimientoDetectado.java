@@ -226,6 +226,13 @@ public class MovimientoDetectado {
         this.sugerenciaNombre = recortar(nombre, 120);
     }
 
+    /** Con el gasto, la deuda o la cuenta concretos a los que iría. */
+    public void sugerir(ReglaDeteccion.Destino destino, String categoria, String nombre,
+                        UUID objetivo) {
+        sugerir(destino, categoria, nombre);
+        this.sugerenciaObjetivo = objetivo;
+    }
+
     /** Vuelve a la bandeja algo que se había descartado o marcado. */
     public void reabrir() {
         if (estado == Estado.NO_RECONOCIDO) {

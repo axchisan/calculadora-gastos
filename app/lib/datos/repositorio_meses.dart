@@ -1,3 +1,4 @@
+import '../dominio/cuentas_y_sueldo.dart';
 import '../dominio/modelos.dart';
 import '../dominio/movimientos.dart';
 import '../core/identificadores.dart';
@@ -89,6 +90,7 @@ class RepositorioMeses {
     required bool recibido,
     TipoIngreso tipo = TipoIngreso.otro,
     String? notas,
+    Cuenta? cuenta,
   }) async {
     final id = nuevoIdentificador();
     final dia = _formatear(fecha);
@@ -102,6 +104,7 @@ class RepositorioMeses {
         'recibido': recibido,
         'tipo': tipo.codigo,
         'notas': ?notas,
+        'cuentaId': ?cuenta?.id,
       },
       descripcion: 'Ingreso · $concepto',
       sinConexion: Superposicion(
@@ -130,6 +133,8 @@ class RepositorioMeses {
                 'monto': monto,
                 'cuenta': true,
                 'etiqueta': tipo == TipoIngreso.prestamo ? 'PRESTAMO' : null,
+                'detalle': cuenta?.nombre,
+                'cuentaId': cuenta?.id,
                 'notas': notas,
                 '_pendiente': true,
               },
@@ -148,6 +153,7 @@ class RepositorioMeses {
     DateTime? fecha,
     TipoIngreso? tipo,
     String? notas,
+    String? cuentaId,
   }) async {
     final datos = await _api.modificar<Map<String, dynamic>>(
       '/api/meses/ingresos/$ingresoId',
@@ -157,6 +163,7 @@ class RepositorioMeses {
         if (fecha != null) 'fecha': _formatear(fecha),
         if (tipo != null) 'tipo': tipo.codigo,
         'notas': ?notas,
+        'cuentaId': ?cuentaId,
       },
     );
     return IngresoExtra.deJson(datos);
@@ -296,11 +303,12 @@ class RepositorioMeses {
     DateTime? fecha,
     Gasto? actual,
     String? mesId,
+    Cuenta? cuenta,
   }) async {
     final dia = _formatear(fecha ?? DateTime.now());
     final datos = await _api.publicar<Map<String, dynamic>>(
       '/api/gastos/$gastoId/pagar',
-      cuerpo: {'fecha': dia},
+      cuerpo: {'fecha': dia, 'cuentaId': ?cuenta?.id},
       descripcion: 'Pagar · ${actual?.nombre ?? 'gasto'}',
       sinConexion: actual == null || mesId == null
           ? null
@@ -334,6 +342,8 @@ class RepositorioMeses {
                     'categoria': actual.categoria.codigo,
                     'monto': -actual.monto,
                     'cuenta': true,
+                    'detalle': cuenta?.nombre,
+                    'cuentaId': cuenta?.id,
                     '_pendiente': true,
                   },
                 ),
@@ -370,12 +380,14 @@ class RepositorioMeses {
     String gastoId,
     double importe, {
     DateTime? fecha,
+    String? cuentaId,
   }) async {
     final datos = await _api.publicar<Map<String, dynamic>>(
       '/api/gastos/$gastoId/abonar',
       cuerpo: {
         'importe': importe,
         if (fecha != null) 'fecha': _soloFecha(fecha),
+        'cuentaId': ?cuentaId,
       },
     );
     return Gasto.deJson(datos);

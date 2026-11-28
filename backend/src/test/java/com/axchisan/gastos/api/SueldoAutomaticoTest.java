@@ -66,8 +66,10 @@ class SueldoAutomaticoTest {
                 post("/api/sueldo/" + fuenteId + "/llevar-al-presupuesto?pagos=3"), "")
                 .getResponse().getContentAsString());
         assertThat(aplicados).hasSize(3);
-        String primero = aplicados.get(0).get("periodo").asText();
-        BigDecimal antes = aplicados.get(0).get("ingresoBase").decimalValue();
+        // El último: el primero puede ser un mes que ya terminó (del 28 en adelante el mes
+        // presupuestal ya es el siguiente), y esos no se recalculan.
+        String primero = aplicados.get(2).get("periodo").asText();
+        BigDecimal antes = aplicados.get(2).get("ingresoBase").decimalValue();
 
         JsonNode mes = mes(primero);
         assertThat(mes.get("sueldoAutomatico").asBoolean()).isTrue();

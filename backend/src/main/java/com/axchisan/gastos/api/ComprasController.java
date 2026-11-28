@@ -76,7 +76,8 @@ public class ComprasController {
                                                @Valid @RequestBody RegistrarCompraRequest peticion) {
         Compra compra = compras.registrar(UsuarioActual.id(), peticion.id(), mesId,
                 peticion.fecha(), peticion.descripcion(), peticion.categoria(), peticion.monto(),
-                peticion.medio(), peticion.tarjetaId(), peticion.nota(), null);
+                peticion.medio(), peticion.tarjetaId(), peticion.nota(), null,
+                peticion.cuentaId());
         return ResponseEntity.status(HttpStatus.CREATED).body(CompraDto.de(compra));
     }
 
@@ -86,7 +87,7 @@ public class ComprasController {
                                 @Valid @RequestBody ActualizarCompraRequest peticion) {
         return CompraDto.de(compras.actualizar(UsuarioActual.id(), compraId, peticion.fecha(),
                 peticion.descripcion(), peticion.categoria(), peticion.monto(), peticion.medio(),
-                peticion.tarjetaId(), peticion.nota()));
+                peticion.tarjetaId(), peticion.nota(), peticion.cuentaId()));
     }
 
     @DeleteMapping("/compras/{compraId}")

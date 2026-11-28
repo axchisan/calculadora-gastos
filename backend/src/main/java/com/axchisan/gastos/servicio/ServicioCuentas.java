@@ -74,6 +74,19 @@ public class ServicioCuentas {
         return guardada;
     }
 
+    /** Una cuenta del usuario; para comprobar la cuenta que se elige al apuntar algo. */
+    @Transactional(readOnly = true)
+    public Cuenta buscar(UUID usuarioId, UUID cuentaId) {
+        return cuentas.buscarDelUsuario(usuarioId, cuentaId)
+                .orElseThrow(() -> new RecursoNoEncontrado("la cuenta", cuentaId));
+    }
+
+    /** La cuenta elegida, si se eligió; null si no (la app la supone). */
+    @Transactional(readOnly = true)
+    public UUID validar(UUID usuarioId, UUID cuentaId) {
+        return cuentaId == null ? null : buscar(usuarioId, cuentaId).getId();
+    }
+
     @Transactional
     public void eliminar(UUID usuarioId, UUID cuentaId) {
         Cuenta cuenta = cuentas.buscarDelUsuario(usuarioId, cuentaId)

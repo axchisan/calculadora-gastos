@@ -6,6 +6,7 @@ import '../datos/extractos_compartidos.dart';
 import '../datos/repositorio_detectados.dart';
 import '../dominio/detectados.dart';
 import '../dominio/modelos.dart';
+import '../dominio/movimientos.dart';
 import 'deudas.dart';
 import 'proveedores.dart';
 
@@ -44,3 +45,10 @@ final deudasParaAbonarProvider = FutureProvider<List<Deuda>>((ref) async {
       .listar(soloActivas: true);
   return todas.where((d) => d.saldo > 0).toList();
 });
+
+/// Los gastos del mes de un movimiento detectado que tienen algo por pagar, los del mismo valor
+/// primero: entre ellos se elige cuál se pagó.
+final gastosPorPagarDeProvider = FutureProvider.autoDispose
+    .family<List<PorPagar>, String>(
+      (ref, id) => ref.watch(repositorioDetectadosProvider).porPagar(id),
+    );

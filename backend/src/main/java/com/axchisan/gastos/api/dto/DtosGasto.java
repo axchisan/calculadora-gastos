@@ -77,10 +77,13 @@ public final class DtosGasto {
             @NotNull(message = "El importe es obligatorio")
             @Positive(message = "El importe debe ser mayor que cero")
             BigDecimal importe,
-            LocalDate fecha) {
+            LocalDate fecha,
+            // De qué cuenta salió; si falta, de la cuenta principal.
+            UUID cuentaId) {
     }
 
-    public record MarcarPagadoRequest(LocalDate fecha) {
+    /** @param cuentaId de qué cuenta salió; si falta, de la cuenta principal */
+    public record MarcarPagadoRequest(LocalDate fecha, UUID cuentaId) {
     }
 
     /**

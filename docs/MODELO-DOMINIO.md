@@ -222,6 +222,34 @@ permite reglas del tipo «el 50% de lo que sobre va al fondo de emergencia».
 | `monto` | numeric(14,2) | |
 | `fecha` | date | |
 
+### `accounts` — dónde está la plata
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK |
+| `nombre` | varchar(60) | «Bancolombia», «Efectivo» |
+| `tipo` | enum | `BANCO` · `BILLETERA` · `EFECTIVO` |
+| `saldo` | numeric(14,2) | lo que mostraba el banco al anotarlo |
+| `saldo_al` · `saldo_anotado_en` | date · timestamptz | cuándo se anotó |
+
+El saldo de hoy es el anotado más lo apuntado después. `incomes`, `purchases` y `expenses`
+tienen un `cuenta_id` opcional (V19): lo que lo dice mueve esa cuenta; lo que no, la de efectivo
+(compras en efectivo) o la principal (el resto).
+
+### `transfers` — plata entre cuentas propias
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK |
+| `origen_id` · `destino_id` | UUID | FK a `accounts`, distintas |
+| `monto` | numeric(14,2) | > 0 |
+| `fecha` | date | |
+| `nota` | varchar(500) | |
+
+Un retiro, una consignación o pasar del banco a la billetera: no cambia el disponible del mes.
+
 ### `transport_configs` — parámetros de transporte del mes
 
 | Campo | Tipo | Notas |

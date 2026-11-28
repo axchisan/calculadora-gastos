@@ -1,17 +1,17 @@
 # Estado de la aplicación
 
-Actualizado el **23 de noviembre de 2026**. Este documento resume cómo está todo y qué
+Actualizado el **28 de noviembre de 2026**. Este documento resume cómo está todo y qué
 falta, para retomar el trabajo sin tener que reconstruirlo.
 
 ## Versiones en uso
 
 | Pieza | Versión | Dónde |
 |---|---|---|
-| App en el teléfono y la web | **2.4.2+36** | APK instalado por cable · gastos.axchisan.com |
-| App en el Mac | **2.0.0+29** | `/Applications/Mis gastos.app` |
+| App en el teléfono y la web | **2.5.0+37** | APK instalado por cable · gastos.axchisan.com |
+| App en el Mac | **2.5.0+37** | `/Applications/Mis gastos.app` |
 | Backend | fase 3c (ETag y `/api/inicio`) | Lambda `calculadora-gastos-api`, alias `live` |
-| Esquema de base de datos | migración **V18** | Neon, proyecto de la Calculadora (V12: movimientos detectados; V13: saldos que siguen a lo apuntado; V14: reglas con deuda; V15: claves de ingesta; V16: día a día del plan; V17: plan de pagos de deudas; V18: gastos en dólares) |
-| Pruebas | backend **371**, app **168** | todas en verde |
+| Esquema de base de datos | migración **V19** | Neon, proyecto de la Calculadora (V12: movimientos detectados; V13: saldos que siguen a lo apuntado; V14: reglas con deuda; V15: claves de ingesta; V16: día a día del plan; V17: plan de pagos de deudas; V18: gastos en dólares; V19: cuenta de cada movimiento y traslados) |
+| Pruebas | backend **389**, app **175** | todas en verde |
 
 ## Rediseño v2 (terminado el 23 nov 2026)
 
@@ -63,6 +63,24 @@ Planteamiento, cobertura medida y fases en **[REGISTRO-AUTOMATICO.md](REGISTRO-A
 | C. Tiempo real: SMS en Android y Apps Script de Gmail | Publicada (2.2.0) |
 | D. Nu, Banco de Bogotá, Nequi | Pendiente |
 | E. Pulido | Pendiente |
+
+## La cuenta de cada movimiento y los traslados (2.5.0, 28 nov 2026)
+
+Antes la app suponía la cuenta: una compra en efectivo bajaba el efectivo y todo lo demás iba al
+primer banco, así que un ingreso en efectivo acababa en Bancolombia. Ahora:
+
+- **Apuntar** pregunta dónde entró el ingreso, con qué se pagó la compra (cuentas y tarjetas) y
+  de dónde salió un gasto ya pagado. En «Por pagar», además de «Pagar todo» (cuenta principal),
+  hay «Pagar desde …» para cada otra cuenta.
+- **Mover** (cuarta pestaña de Apuntar, y botón en «Mis cuentas»): plata entre cuentas propias.
+  No es gasto ni ingreso; en Movimientos sale como «Sacaste efectivo», «Consignaste efectivo» o
+  «A Nequi», sin signo, fuera de Entradas y Salidas.
+- **Por revisar**: «Pagar un gasto fijo» (paga uno que ya estaba en el mes; el del mismo valor
+  sale primero y viene propuesto solo) y «Entre mis cuentas». Los retiros ya no se descartan:
+  llegan propuestos como traslado al efectivo, y las consignaciones en corresponsal, desde el
+  efectivo. Lo registrado desde la bandeja queda en la cuenta del banco que avisó. La regla
+  «Entre tus cuentas» (titular del extracto) propone traslado en vez de descartar.
+- Lo apuntado antes sin cuenta sigue la regla de antes (ver `CambiosDeCuentas`).
 
 ## Mi plan (2.3.0, 25 nov 2026)
 

@@ -2,10 +2,12 @@ package com.axchisan.gastos.servicio;
 
 import com.axchisan.gastos.dominio.CategoriaGasto;
 import com.axchisan.gastos.dominio.Compra;
+import com.axchisan.gastos.dominio.Cuenta;
 import com.axchisan.gastos.dominio.MedioPago;
 import com.axchisan.gastos.dominio.MesPresupuestal;
 import com.axchisan.gastos.dominio.OrigenCompra;
 import com.axchisan.gastos.dominio.Tarjeta;
+import com.axchisan.gastos.dominio.TipoCuenta;
 import com.axchisan.gastos.repositorio.CompraRepository;
 import com.axchisan.gastos.repositorio.MesPresupuestalRepository;
 import com.axchisan.gastos.repositorio.TarjetaRepository;
@@ -32,12 +34,14 @@ public class ServicioCompras {
     private final CompraRepository compras;
     private final MesPresupuestalRepository meses;
     private final TarjetaRepository tarjetas;
+    private final ServicioCuentas cuentas;
 
     public ServicioCompras(CompraRepository compras, MesPresupuestalRepository meses,
-                           TarjetaRepository tarjetas) {
+                           TarjetaRepository tarjetas, ServicioCuentas cuentas) {
         this.compras = compras;
         this.meses = meses;
         this.tarjetas = tarjetas;
+        this.cuentas = cuentas;
     }
 
     @Transactional(readOnly = true)
@@ -71,6 +75,19 @@ public class ServicioCompras {
     public Compra registrar(UUID usuarioId, UUID id, UUID mesId, LocalDate fecha,
                             String descripcion, CategoriaGasto categoria, BigDecimal monto,
                             MedioPago medio, UUID tarjetaId, String nota, OrigenCompra origen) {
+        return registrar(usuarioId, id, mesId, fecha, descripcion, categoria, monto, medio,
+                tarjetaId, nota, origen, null);
+    }
+
+    /**
+     * Con {@code cuentaId}, la compra sale de esa cuenta y el medio se deduce de ella: efectivo si
+     * es la cuenta de efectivo, débito si es un banco o una billetera.
+     */
+    @Transactional
+    public Compra registrar(UUID usuarioId, UUID id, UUID mesId, LocalDate fecha,
+                            String descripcion, CategoriaGasto categoria, BigDecimal monto,
+                            MedioPago medio, UUID tarjetaId, String nota, OrigenCompra origen,
+                            UUID cuentaId) {
         if (id != null) {
             var existente = compras.findById(id);
             if (existente.isPresent()) {
@@ -92,8 +109,12 @@ public class ServicioCompras {
 
         Compra compra = new Compra(mes, cuando, descripcion, categoria, monto);
         compra.usarIdentificador(id);
-        compra.aplicarMedio(medio == null ? MedioPago.EFECTIVO : medio,
-                tarjetaId == null ? null : tarjetaDelUsuario(usuarioId, tarjetaId));
+        Cuenta cuenta = cuentaId == null ? null : cuentas.buscar(usuarioId, cuentaId);
+        compra.aplicarMedio(cuenta != null ? medioDe(cuenta)
+                        : medio == null ? MedioPago.EFECTIVO : medio,
+                cuenta != null || tarjetaId == null ? null
+                        : tarjetaDelUsuario(usuarioId, tarjetaId));
+        compra.setCuentaId(cuenta == null ? null : cuenta.getId());
         compra.setNota(nota);
         compra.setOrigen(origen == null ? OrigenCompra.MANUAL : origen);
         return compras.save(compra);
@@ -103,6 +124,15 @@ public class ServicioCompras {
     public Compra actualizar(UUID usuarioId, UUID compraId, LocalDate fecha, String descripcion,
                              CategoriaGasto categoria, BigDecimal monto, MedioPago medio,
                              UUID tarjetaId, String nota) {
+        return actualizar(usuarioId, compraId, fecha, descripcion, categoria, monto, medio,
+                tarjetaId, nota, null);
+    }
+
+    /** Con {@code cuentaId} la compra pasa a salir de esa cuenta; a crédito deja de tener cuenta. */
+    @Transactional
+    public Compra actualizar(UUID usuarioId, UUID compraId, LocalDate fecha, String descripcion,
+                             CategoriaGasto categoria, BigDecimal monto, MedioPago medio,
+                             UUID tarjetaId, String nota, UUID cuentaId) {
         Compra compra = buscar(usuarioId, compraId);
         exigirMesAbierto(compra);
 
@@ -124,11 +154,21 @@ public class ServicioCompras {
         }
         // El medio se aplica al final porque recalcula el mes de pago, y para eso necesita la
         // fecha ya actualizada.
-        if (medio != null) {
+        if (cuentaId != null) {
+            Cuenta cuenta = cuentas.buscar(usuarioId, cuentaId);
+            compra.aplicarMedio(medioDe(cuenta), null);
+            compra.setCuentaId(cuenta.getId());
+        } else if (medio != null) {
             compra.aplicarMedio(medio,
                     tarjetaId == null ? null : tarjetaDelUsuario(usuarioId, tarjetaId));
+            // Cambiar el medio sin decir la cuenta (a crédito, o desde una app vieja) la olvida.
+            compra.setCuentaId(null);
         }
         return compras.save(compra);
+    }
+
+    private static MedioPago medioDe(Cuenta cuenta) {
+        return cuenta.getTipo() == TipoCuenta.EFECTIVO ? MedioPago.EFECTIVO : MedioPago.DEBITO;
     }
 
     @Transactional

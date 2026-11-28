@@ -5,7 +5,13 @@ enum DestinoDetectado {
   compra('COMPRA', 'Compra'),
   gasto('GASTO', 'Gasto'),
   ingreso('INGRESO', 'Ingreso'),
-  abono('ABONO', 'Deuda');
+  abono('ABONO', 'Deuda'),
+
+  /// El pago de un gasto que ya estaba en el mes.
+  pago('PAGO', 'Pagar un gasto'),
+
+  /// Plata entre cuentas propias.
+  traslado('TRASLADO', 'Entre mis cuentas');
 
   const DestinoDetectado(this.codigo, this.etiqueta);
 
@@ -39,6 +45,8 @@ class Detectado {
     this.sugerenciaNombre,
     this.sugerenciaObjetivo,
     this.texto = '',
+    this.cuentaId,
+    this.cuentaNombre,
   });
 
   final String id;
@@ -61,15 +69,21 @@ class Detectado {
   final String? sugerenciaCategoria;
   final String? sugerenciaNombre;
 
-  /// La deuda a la que se abonaría, si la sugerencia es un abono.
+  /// La deuda a la que se abonaría, el gasto que se pagaría o la otra cuenta del traslado.
   final String? sugerenciaObjetivo;
   final String texto;
+
+  /// La cuenta propia del banco que avisó (ahí entró o de ahí salió la plata).
+  final String? cuentaId;
+  final String? cuentaNombre;
 
   bool get entra => monto > 0;
 
   /// Si una regla del usuario ya dijo exactamente cómo registrarlo: se puede aceptar en bloque.
   bool get listoParaAceptar => switch (sugerenciaDestino) {
-    DestinoDetectado.abono => sugerenciaObjetivo != null,
+    DestinoDetectado.abono ||
+    DestinoDetectado.traslado => sugerenciaObjetivo != null,
+    DestinoDetectado.pago => sugerenciaObjetivo != null && !entra,
     DestinoDetectado.ingreso => sugerenciaNombre != null && entra,
     DestinoDetectado.compra ||
     DestinoDetectado.gasto => sugerenciaNombre != null && !entra,
@@ -148,6 +162,8 @@ class Detectado {
     sugerenciaNombre: j['sugerenciaNombre'] as String?,
     sugerenciaObjetivo: j['sugerenciaObjetivo'] as String?,
     texto: j['texto'] as String? ?? '',
+    cuentaId: j['cuentaId'] as String?,
+    cuentaNombre: j['cuentaNombre'] as String?,
   );
 }
 

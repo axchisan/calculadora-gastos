@@ -18,7 +18,10 @@ final movimientosProvider = FutureProvider<MovimientosDelMes>((ref) async {
     // proveedor se reconstruye solo porque lo observa.
     return Completer<MovimientosDelMes>().future;
   }
-  ref.alActualizarse(['/api/meses/$mesId'], ref.invalidateSelf);
+  ref.alActualizarse([
+    '/api/meses/$mesId',
+    '/api/traslados',
+  ], ref.invalidateSelf);
   final cambios = ref
       .read(clienteApiProvider)
       .cambiosLocales

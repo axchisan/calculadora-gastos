@@ -15,6 +15,7 @@ import com.axchisan.gastos.seguridad.UsuarioActual;
 import com.axchisan.gastos.servicio.IdentificadorEnUso;
 import com.axchisan.gastos.servicio.RecursoNoEncontrado;
 import com.axchisan.gastos.servicio.ResumenMensual;
+import com.axchisan.gastos.servicio.ServicioCuentas;
 import com.axchisan.gastos.servicio.ServicioMeses;
 import com.axchisan.gastos.servicio.ServicioMovimientos;
 import com.axchisan.gastos.servicio.ServicioResumen;
@@ -49,15 +50,17 @@ public class MesesController {
     private final MesPresupuestalRepository repositorio;
     private final IngresoRepository ingresos;
     private final ServicioMovimientos movimientos;
+    private final ServicioCuentas cuentas;
 
     public MesesController(ServicioMeses meses, ServicioResumen resumen,
                            MesPresupuestalRepository repositorio, IngresoRepository ingresos,
-                           ServicioMovimientos movimientos) {
+                           ServicioMovimientos movimientos, ServicioCuentas cuentas) {
         this.meses = meses;
         this.resumen = resumen;
         this.repositorio = repositorio;
         this.ingresos = ingresos;
         this.movimientos = movimientos;
+        this.cuentas = cuentas;
     }
 
     @GetMapping
@@ -187,6 +190,7 @@ public class MesesController {
         ingreso.usarIdentificador(peticion.id());
         ingreso.setTipo(peticion.tipo());
         ingreso.setNotas(peticion.notas());
+        ingreso.setCuentaId(cuentas.validar(UsuarioActual.id(), peticion.cuentaId()));
         mes.agregarIngreso(ingreso);
         repositorio.save(mes);
         return ResponseEntity.status(HttpStatus.CREATED).body(IngresoDto.de(ingreso));
@@ -219,6 +223,9 @@ public class MesesController {
         }
         if (peticion.notas() != null) {
             ingreso.setNotas(peticion.notas());
+        }
+        if (peticion.cuentaId() != null) {
+            ingreso.setCuentaId(cuentas.validar(UsuarioActual.id(), peticion.cuentaId()));
         }
         return IngresoDto.de(ingresos.save(ingreso));
     }

@@ -28,14 +28,16 @@ public class ServicioGastos {
     private final MesPresupuestalRepository meses;
     private final ConfigTransporteMesRepository configuraciones;
     private final CompraRepository compras;
+    private final ServicioCuentas cuentas;
 
     public ServicioGastos(GastoRepository gastos, MesPresupuestalRepository meses,
                           ConfigTransporteMesRepository configuraciones,
-                          CompraRepository compras) {
+                          CompraRepository compras, ServicioCuentas cuentas) {
         this.gastos = gastos;
         this.meses = meses;
         this.configuraciones = configuraciones;
         this.compras = compras;
+        this.cuentas = cuentas;
     }
 
     @Transactional(readOnly = true)
@@ -109,9 +111,46 @@ public class ServicioGastos {
     /** Marca el gasto como saldado por completo. */
     @Transactional
     public Gasto marcarPagado(UUID usuarioId, UUID gastoId, LocalDate fecha) {
+        return marcarPagado(usuarioId, gastoId, fecha, null);
+    }
+
+    /** Con {@code cuentaId}, el pago salió de esa cuenta. */
+    @Transactional
+    public Gasto marcarPagado(UUID usuarioId, UUID gastoId, LocalDate fecha, UUID cuentaId) {
         Gasto gasto = buscar(usuarioId, gastoId);
         ServicioMeses.verificarAbierto(gasto.getMes());
         gasto.marcarPagado(fecha);
+        if (cuentaId != null) {
+            gasto.setCuentaId(cuentas.validar(usuarioId, cuentaId));
+        }
+        return gastos.save(gasto);
+    }
+
+    /**
+     * Paga un gasto con lo que de verdad salió: si alcanza lo que falta queda pagado, si es menos
+     * es un abono, y si es más el gasto sube a lo pagado (una suscripción subió y cobraron más).
+     */
+    @Transactional
+    public Gasto pagarCon(UUID usuarioId, UUID gastoId, BigDecimal importe, LocalDate fecha,
+                          UUID cuentaId) {
+        Gasto gasto = buscar(usuarioId, gastoId);
+        ServicioMeses.verificarAbierto(gasto.getMes());
+        BigDecimal pendiente = gasto.saldoPendiente();
+        if (pendiente.signum() <= 0) {
+            throw new IllegalArgumentException("Ese gasto ya está pagado");
+        }
+        int comparacion = importe.compareTo(pendiente);
+        if (comparacion < 0) {
+            gasto.abonar(importe, fecha);
+        } else {
+            if (comparacion > 0) {
+                gasto.cambiarMonto(gasto.getMontoPagado().add(importe));
+            }
+            gasto.marcarPagado(fecha);
+        }
+        if (cuentaId != null) {
+            gasto.setCuentaId(cuentas.validar(usuarioId, cuentaId));
+        }
         return gastos.save(gasto);
     }
 
@@ -150,9 +189,18 @@ public class ServicioGastos {
      */
     @Transactional
     public Gasto abonar(UUID usuarioId, UUID gastoId, BigDecimal importe, LocalDate fecha) {
+        return abonar(usuarioId, gastoId, importe, fecha, null);
+    }
+
+    @Transactional
+    public Gasto abonar(UUID usuarioId, UUID gastoId, BigDecimal importe, LocalDate fecha,
+                        UUID cuentaId) {
         Gasto gasto = buscar(usuarioId, gastoId);
         ServicioMeses.verificarAbierto(gasto.getMes());
         gasto.abonar(importe, fecha);
+        if (cuentaId != null) {
+            gasto.setCuentaId(cuentas.validar(usuarioId, cuentaId));
+        }
 
         if (gasto.getOrigen() == OrigenGasto.TRANSPORTE) {
             apuntarComisionDeRecarga(gasto.getMes(), fecha);

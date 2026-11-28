@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../dominio/cuentas_y_sueldo.dart';
 import '../../dominio/modelos.dart';
 
 const String _regular = 'PhosphorRegular';
@@ -59,6 +60,7 @@ class Iconos {
   static const IconData banco = IconData(0xe0b4, fontFamily: _regular);
   static const IconData efectivo = IconData(0xe588, fontFamily: _regular);
   static const IconData billetera = IconData(0xe1e0, fontFamily: _regular);
+  static const IconData traslado = IconData(0xe0a0, fontFamily: _regular);
   static const IconData tarjeta = IconData(0xe1d2, fontFamily: _regular);
   static const IconData dolar = IconData(0xe550, fontFamily: _regular);
   static const IconData trabajo = IconData(0xe0ee, fontFamily: _regular);
@@ -107,5 +109,12 @@ class Iconos {
     CategoriaGasto.hogar => const IconData(0xe7f6, fontFamily: _regular),
     CategoriaGasto.mascota => mascota,
     CategoriaGasto.otro => const IconData(0xe416, fontFamily: _regular),
+  };
+
+  /// El icono de cada tipo de cuenta.
+  static IconData deCuenta(TipoCuenta tipo) => switch (tipo) {
+    TipoCuenta.banco => banco,
+    TipoCuenta.billetera => billetera,
+    TipoCuenta.efectivo => efectivo,
   };
 }

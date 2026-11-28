@@ -6,9 +6,11 @@ import '../../app.dart';
 import '../../core/formato.dart';
 import '../../core/tema.dart';
 import '../../datos/cliente_api.dart';
+import '../../dominio/cuentas_y_sueldo.dart';
 import '../../dominio/modelos.dart';
 import '../../dominio/movimientos.dart';
 import '../../estado/compras.dart';
+import '../../estado/cuentas.dart';
 import '../../estado/detectados.dart';
 import '../../estado/mes.dart';
 import '../../estado/movimientos.dart';
@@ -385,15 +387,26 @@ class _FilaPorPagar extends ConsumerWidget {
     );
   }
 
-  Future<void> _pagar(BuildContext context, WidgetRef ref) async {
+  /// Sin [cuenta], sale de la cuenta principal.
+  Future<void> _pagar(
+    BuildContext context,
+    WidgetRef ref, {
+    Cuenta? cuenta,
+  }) async {
     final mensajero = ScaffoldMessenger.of(context);
     final gasto = _gasto(ref);
     try {
       await ref
           .read(repositorioMesesProvider)
-          .marcarPagado(pago.id, actual: gasto, mesId: mesId);
+          .marcarPagado(pago.id, actual: gasto, mesId: mesId, cuenta: cuenta);
       mensajero.showSnackBar(
-        SnackBar(content: Text('${pago.nombre} quedó pagado')),
+        SnackBar(
+          content: Text(
+            cuenta == null
+                ? '${pago.nombre} quedó pagado'
+                : '${pago.nombre} quedó pagado desde ${cuenta.nombre}',
+          ),
+        ),
       );
       await refrescarSecciones(ref);
     } on ErrorApi catch (e) {
@@ -409,6 +422,8 @@ class _FilaPorPagar extends ConsumerWidget {
       .firstOrNull;
 
   Future<void> _opciones(BuildContext context, WidgetRef ref) async {
+    final cuentas = ref.read(cuentasActivasProvider);
+    final principal = cuentaPrincipal(cuentas);
     final opcion = await abrirHoja<String>(
       context,
       titulo: pago.nombre,
@@ -418,8 +433,17 @@ class _FilaPorPagar extends ConsumerWidget {
           Fila(
             inicio: const IconoCaja(Iconos.listo),
             titulo: 'Pagar todo',
+            subtitulo: principal == null ? null : 'Desde ${principal.nombre}',
             alTocar: () => Navigator.pop(ctx, 'pagar'),
           ),
+          // Pagar desde otra cuenta: el efectivo, la billetera…
+          for (final c in cuentas)
+            if (c.id != principal?.id)
+              Fila(
+                inicio: IconoCaja(Iconos.deCuenta(c.tipo)),
+                titulo: 'Pagar desde ${c.nombre}',
+                alTocar: () => Navigator.pop(ctx, 'cuenta:${c.id}'),
+              ),
           Fila(
             inicio: const IconoCaja(Iconos.editar),
             titulo: 'Editar',
@@ -435,6 +459,15 @@ class _FilaPorPagar extends ConsumerWidget {
     );
     if (!context.mounted) return;
     final repositorio = ref.read(repositorioMesesProvider);
+    if (opcion != null && opcion.startsWith('cuenta:')) {
+      final id = opcion.substring('cuenta:'.length);
+      await _pagar(
+        context,
+        ref,
+        cuenta: cuentas.where((c) => c.id == id).firstOrNull,
+      );
+      return;
+    }
     switch (opcion) {
       case 'pagar':
         await _pagar(context, ref);
@@ -502,14 +535,17 @@ class _FilaMovimiento extends ConsumerWidget {
               _ => null,
             },
       subtitulo: partes.join(' · '),
-      importe: m.monto,
+      // Un traslado no entra ni sale: el importe va sin signo ni color.
+      importe: m.esTraslado ? null : m.monto,
       importeConSigno: m.entra,
+      final_: m.esTraslado ? Importe(m.monto, colorear: false) : null,
       alTocar: () => _detalle(context, ref),
     );
   }
 
   static IconData _icono(Movimiento m) => switch (m.tipo) {
     TipoMovimiento.sueldo => Iconos.dolar,
+    TipoMovimiento.traslado => Iconos.traslado,
     TipoMovimiento.ingreso => Iconos.deIngreso(m.tipoIngreso!),
     TipoMovimiento.ahorro => Iconos.ahorro,
     _ when m.esCobro => Iconos.familia,
@@ -531,7 +567,8 @@ class _FilaMovimiento extends ConsumerWidget {
         m.id != null &&
         (m.tipo == TipoMovimiento.ingreso ||
             m.tipo == TipoMovimiento.compra ||
-            m.tipo == TipoMovimiento.gasto);
+            m.tipo == TipoMovimiento.gasto ||
+            m.esTraslado);
 
     final accion = await abrirHoja<String>(
       context,
@@ -558,9 +595,15 @@ class _FilaMovimiento extends ConsumerWidget {
                 m.tipo == TipoMovimiento.ingreso ? 'Tipo' : 'Categoría',
                 m.etiquetaCategoria,
               ),
-              if (m.detalle != null) _Dato('Detalle', m.detalle!),
+              if (m.detalle != null)
+                _Dato(m.esTraslado ? 'De → a' : 'Detalle', m.detalle!),
               if (m.notas != null) _Dato('Nota', m.notas!),
-              if (!m.cuenta)
+              if (m.esTraslado)
+                const _Dato(
+                  'En el mes',
+                  'No cuenta como gasto ni ingreso: solo cambió de cuenta',
+                )
+              else if (!m.cuenta)
                 const _Dato(
                   'Cuándo sale',
                   'Con el pago de la tarjeta, no este mes',
@@ -638,6 +681,8 @@ class _FilaMovimiento extends ConsumerWidget {
                   await meses.eliminarIngreso(m.id!);
                 case TipoMovimiento.compra:
                   await compras.eliminar(m.id!);
+                case TipoMovimiento.traslado:
+                  await ref.read(repositorioTrasladosProvider).eliminar(m.id!);
                 default:
                   await meses.eliminarGasto(m.id!);
               }

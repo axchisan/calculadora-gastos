@@ -287,13 +287,14 @@ poder avisar, no para sumarlo.
 | Método | Ruta |
 |---|---|
 | `GET` · `POST` | `/api/meses/{id}/ingresos` |
-| `PATCH` | `/api/meses/ingresos/{id}` (concepto, monto, fecha, recibido, tipo, notas) |
+| `PATCH` | `/api/meses/ingresos/{id}` (concepto, monto, fecha, recibido, tipo, notas, cuentaId) |
 | `PATCH` | `/api/meses/ingresos/{id}/recibido?recibido=true` |
 | `DELETE` | `/api/meses/ingresos/{id}` |
 
 Un ingreso no cobrado suma a `ingresoProyectado` pero **no** a `ingresoTotal`. Cada ingreso
 lleva `tipo` (`TRABAJO`, `FAMILIA`, `PRESTAMO`, `INTERESES`, `SALDO`, `OTRO`; por defecto
 `OTRO`) y `notas` opcionales. Un `PRESTAMO` entra a la cuenta pero no es dinero ganado.
+`cuentaId` (opcional) dice a qué cuenta entró; sin ella, a la cuenta principal.
 
 ### Movimientos del mes
 
@@ -551,12 +552,26 @@ los movimientos.
 
 Cada cuenta parte de la cifra que mostraba el banco cuando se anotó (`saldoAnotado`, el día
 `saldoAl`, en el instante `anotadoEn`) y sigue a lo que se apunta después (`cambio`): `saldo` es
-lo que debería haber hoy. Las compras en efectivo mueven la cuenta de efectivo; las compras con
-débito, los gastos pagados, los ingresos recibidos (salvo el saldo con que abre el mes), los
-pagos de sueldo, los abonos y cobros, las cuotas y los movimientos de ahorro mueven la cuenta
-principal (el primer banco). Anotar el saldo real pone el cambio en cero. La app suma las
-cuentas activas y la compara con el `disponibleHoy` del mes para avisar de lo que falta por
-registrar.
+lo que debería haber hoy. Los ingresos, las compras y los pagos de gastos pueden decir su cuenta
+(`cuentaId` al crearlos, al pagar o al abonar) y entonces mueven esa. Lo que no la dice sigue la
+regla de antes: las compras en efectivo mueven la cuenta de efectivo; las compras con débito, los
+gastos pagados, los ingresos recibidos (salvo el saldo con que abre el mes), los pagos de sueldo,
+los abonos y cobros, las cuotas y los movimientos de ahorro mueven la cuenta principal (el primer
+banco). Una compra con `cuentaId` toma el medio de la cuenta (efectivo o débito). Anotar el saldo
+real pone el cambio en cero. La app suma las cuentas activas y la compara con el `disponibleHoy`
+del mes para avisar de lo que falta por registrar.
+
+### Traslados entre cuentas propias
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/traslados` | `origenId`, `destinoId`, `monto`, `fecha`, `nota`; `id` opcional (sin conexión) |
+| `DELETE` | `/api/traslados/{id}` | |
+
+Sacar del cajero, consignar el efectivo o pasar del banco a la billetera. No es gasto ni
+ingreso: el `disponibleHoy` no cambia, solo el saldo de las dos cuentas (por la fecha, como los
+pagos: lo de antes de anotar el saldo no lo mueve). En los movimientos del mes sale como
+`TRASLADO`, con `cuenta: false`, el monto en positivo y el detalle «Origen → Destino».
 
 ## Sueldo en otra moneda
 
@@ -595,7 +610,8 @@ registra solo. Ver [REGISTRO-AUTOMATICO.md](REGISTRO-AUTOMATICO.md).
 | `GET` | `/api/detectados?estado=PENDIENTE` | La bandeja; `estado` se puede repetir |
 | `POST` | `/api/detectados/avisos` | Recibe un aviso (`origen`: `CORREO`, `SMS` o `NOTIFICACION`; `texto`) |
 | `POST` | `/api/detectados/extractos` | Importa el PDF «Movimientos» de Bancolombia (`pdf` en base64) |
-| `POST` | `/api/detectados/{id}/aceptar` | Lo registra: `destino` (`COMPRA`, `GASTO`, `INGRESO`, `ABONO`), `descripcion`, `categoria`, `tipoIngreso`, `medio`, `deudaId`, `mesId` y `siempre` |
+| `POST` | `/api/detectados/{id}/aceptar` | Lo registra: `destino` (`COMPRA`, `GASTO`, `INGRESO`, `ABONO`, `PAGO`, `TRASLADO`), `descripcion`, `categoria`, `tipoIngreso`, `medio`, `deudaId`, `gastoId`, `cuentaId`, `mesId` y `siempre` |
+| `GET` | `/api/detectados/{id}/por-pagar` | Gastos del mes del movimiento con algo por pagar, los del mismo valor primero |
 | `POST` | `/api/detectados/{id}/descartar` | Lo saca de la bandeja (`motivo` opcional; `siempre` crea una regla que descarta lo siguiente de ahí) |
 | `POST` | `/api/detectados/{id}/ya-registrado` | Ya estaba apuntado |
 | `POST` | `/api/detectados/{id}/reabrir` | Lo devuelve a la bandeja |
@@ -615,6 +631,14 @@ registra solo. Ver [REGISTRO-AUTOMATICO.md](REGISTRO-AUTOMATICO.md).
 }
 ```
 
+- `PAGO` paga un gasto que ya estaba en el mes (`gastoId`; si falta, el sugerido): si lo que
+  salió alcanza queda pagado, si es menos es un abono y si es más el gasto sube a lo pagado.
+  `TRASLADO` lo registra entre la cuenta del banco que avisó (`cuentaId`/`cuentaNombre` en la
+  bandeja) y otra cuenta propia (`cuentaId` al aceptar; si falta, la sugerida). Todo lo que se
+  registra desde la bandeja queda en la cuenta del banco que avisó.
+- Sugerencias sin regla: un retiro o una consignación en corresponsal se proponen como
+  `TRASLADO` con el efectivo; lo que sale por lo mismo que falta de un gasto del mes, como su
+  `PAGO`. Al pedir la bandeja se recalculan para lo pendiente que no viene de una regla.
 - `resultado`: `NUEVO` (201), `REPETIDO` (ese mismo aviso ya había llegado) o `IGNORADO` (no
   es un movimiento: un código, un pago rechazado, activar la tarjeta…).
 - `estado` al llegar: `PENDIENTE`; `DUPLICADO` si el mismo movimiento ya llegó por otro canal

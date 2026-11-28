@@ -109,7 +109,7 @@ public final class DtosCompra {
                             CategoriaGasto categoria, BigDecimal monto, MedioPago medio,
                             UUID tarjetaId, String tarjetaNombre, String periodoPago,
                             LocalDate vencimiento, boolean pagado, OrigenCompra origen,
-                            String nota) {
+                            String nota, UUID cuentaId) {
 
         public static CompraDto de(Compra compra) {
             Tarjeta tarjeta = compra.getTarjeta();
@@ -119,7 +119,8 @@ public final class DtosCompra {
                     tarjeta == null ? null : tarjeta.getId(),
                     tarjeta == null ? null : tarjeta.getNombre(),
                     compra.periodoDePago().toString(), compra.vencimiento(),
-                    compra.isPagado(), compra.getOrigen(), compra.getNota());
+                    compra.isPagado(), compra.getOrigen(), compra.getNota(),
+                    compra.getCuentaId());
         }
     }
 
@@ -147,7 +148,10 @@ public final class DtosCompra {
             @Size(max = 200) String nota,
 
             // Identificador generado por la app al apuntar sin conexión. Opcional.
-            UUID id) {
+            UUID id,
+
+            // De qué cuenta salió; con ella el medio se deduce (efectivo o débito).
+            UUID cuentaId) {
     }
 
     public record ActualizarCompraRequest(
@@ -157,7 +161,8 @@ public final class DtosCompra {
             LocalDate fecha,
             MedioPago medio,
             UUID tarjetaId,
-            @Size(max = 200) String nota) {
+            @Size(max = 200) String nota,
+            UUID cuentaId) {
     }
 
     /**

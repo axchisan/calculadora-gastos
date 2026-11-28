@@ -75,7 +75,9 @@ public final class DtosMes {
             UUID id,
             // De dónde vino; OTRO si no se indica.
             com.axchisan.gastos.dominio.TipoIngreso tipo,
-            @jakarta.validation.constraints.Size(max = 500) String notas) {
+            @jakarta.validation.constraints.Size(max = 500) String notas,
+            // A qué cuenta entró; si falta, a la cuenta principal.
+            UUID cuentaId) {
     }
 
     /** Cambios sobre un ingreso extra; lo que no se envía se queda como estaba. */
@@ -85,17 +87,19 @@ public final class DtosMes {
             java.time.LocalDate fecha,
             Boolean recibido,
             com.axchisan.gastos.dominio.TipoIngreso tipo,
-            @jakarta.validation.constraints.Size(max = 500) String notas) {
+            @jakarta.validation.constraints.Size(max = 500) String notas,
+            UUID cuentaId) {
     }
 
     public record IngresoDto(UUID id, String concepto, BigDecimal monto,
                              java.time.LocalDate fecha, boolean recibido,
-                             com.axchisan.gastos.dominio.TipoIngreso tipo, String notas) {
+                             com.axchisan.gastos.dominio.TipoIngreso tipo, String notas,
+                             UUID cuentaId) {
 
         public static IngresoDto de(com.axchisan.gastos.dominio.Ingreso ingreso) {
             return new IngresoDto(ingreso.getId(), ingreso.getConcepto(), ingreso.getMonto(),
                     ingreso.getFecha(), ingreso.isRecibido(), ingreso.getTipo(),
-                    ingreso.getNotas());
+                    ingreso.getNotas(), ingreso.getCuentaId());
         }
     }
 }

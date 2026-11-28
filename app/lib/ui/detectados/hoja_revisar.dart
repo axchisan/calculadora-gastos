@@ -6,13 +6,16 @@ import '../../core/tema.dart';
 import '../../datos/cliente_api.dart';
 import '../../dominio/detectados.dart';
 import '../../dominio/modelos.dart';
+import '../../estado/cuentas.dart';
 import '../../estado/detectados.dart';
 import '../../estado/movimientos.dart';
 import '../comun/componentes.dart';
 import '../comun/iconos.dart';
+import '../comun/selector_cuenta.dart';
 
 /// Decide qué hacer con un movimiento que llegó del banco: registrarlo (como compra, gasto,
-/// ingreso o abono a una deuda), decir que ya estaba apuntado o descartarlo.
+/// ingreso, abono a una deuda, el pago de un gasto que ya estaba en el mes o plata entre
+/// cuentas propias), decir que ya estaba apuntado o descartarlo.
 class HojaRevisar extends ConsumerStatefulWidget {
   const HojaRevisar({required this.detectado, super.key});
 
@@ -42,6 +45,12 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
   TipoIngreso _tipoIngreso = TipoIngreso.otro;
   MedioPago _medio = MedioPago.debito;
   String? _deudaId;
+
+  /// El gasto del mes que se pagó (destino «Pagar un gasto»).
+  String? _gastoId;
+
+  /// La otra cuenta propia de un traslado.
+  String? _cuentaId;
   bool _siempre = false;
   bool _enviando = false;
 
@@ -49,12 +58,35 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
 
   /// Los destinos que tienen sentido según hacia dónde fue la plata.
   List<DestinoDetectado> get _destinos => _d.entra
-      ? const [DestinoDetectado.ingreso, DestinoDetectado.abono]
+      ? const [
+          DestinoDetectado.ingreso,
+          DestinoDetectado.abono,
+          DestinoDetectado.traslado,
+        ]
       : const [
           DestinoDetectado.compra,
+          DestinoDetectado.pago,
           DestinoDetectado.gasto,
           DestinoDetectado.abono,
+          DestinoDetectado.traslado,
         ];
+
+  String _etiqueta(DestinoDetectado d) => switch (d) {
+    DestinoDetectado.abono when _d.entra => 'Me pagaron',
+    DestinoDetectado.abono => 'A una deuda',
+    DestinoDetectado.gasto => 'Gasto nuevo',
+    DestinoDetectado.pago => 'Pagar un gasto fijo',
+    _ => d.etiqueta,
+  };
+
+  IconData _icono(DestinoDetectado d) => switch (d) {
+    DestinoDetectado.compra => Iconos.deCategoria(CategoriaGasto.alimentacion),
+    DestinoDetectado.gasto => Iconos.recibo,
+    DestinoDetectado.pago => Iconos.listo,
+    DestinoDetectado.ingreso => Iconos.entro,
+    DestinoDetectado.abono => Iconos.deudas,
+    DestinoDetectado.traslado => Iconos.traslado,
+  };
 
   @override
   void initState() {
@@ -66,8 +98,22 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
     _nombre = TextEditingController(text: _d.nombreSugerido);
     _categoria = _d.categoriaSugerida ?? CategoriaGasto.otro;
     _tipoIngreso = _d.tipoIngresoSugerido ?? TipoIngreso.otro;
-    _deudaId = _d.sugerenciaObjetivo;
+    _deudaId = _d.sugerenciaDestino == DestinoDetectado.abono
+        ? _d.sugerenciaObjetivo
+        : null;
+    _gastoId = _d.sugerenciaDestino == DestinoDetectado.pago
+        ? _d.sugerenciaObjetivo
+        : null;
+    _cuentaId = _d.sugerenciaDestino == DestinoDetectado.traslado
+        ? _d.sugerenciaObjetivo
+        : null;
   }
+
+  /// Si el destino no lleva nombre ni categoría propios.
+  bool get _sinNombre =>
+      _destino == DestinoDetectado.abono ||
+      _destino == DestinoDetectado.pago ||
+      _destino == DestinoDetectado.traslado;
 
   @override
   void dispose() {
@@ -96,9 +142,7 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
       () => repo.aceptar(
         _d.id,
         destino: _destino,
-        descripcion: _destino == DestinoDetectado.abono
-            ? null
-            : _nombre.text.trim(),
+        descripcion: _sinNombre ? null : _nombre.text.trim(),
         categoria:
             _destino == DestinoDetectado.compra ||
                 _destino == DestinoDetectado.gasto
@@ -107,9 +151,15 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
         tipoIngreso: _destino == DestinoDetectado.ingreso ? _tipoIngreso : null,
         medio: _destino == DestinoDetectado.compra ? _medio : null,
         deudaId: _destino == DestinoDetectado.abono ? _deudaId : null,
+        gastoId: _destino == DestinoDetectado.pago ? _gastoId : null,
+        cuentaId: _destino == DestinoDetectado.traslado ? _cuentaId : null,
         siempre: _siempre,
       ),
-      'Quedó registrado',
+      switch (_destino) {
+        DestinoDetectado.pago => 'Quedó pagado',
+        DestinoDetectado.traslado => 'Quedó movido entre tus cuentas',
+        _ => 'Quedó registrado',
+      },
     );
   }
 
@@ -120,8 +170,12 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
     final contraparte = _d.contraparte;
     final puedeRegistrar =
         !_enviando &&
-        (_destino != DestinoDetectado.abono || _deudaId != null) &&
-        (_destino == DestinoDetectado.abono || _nombre.text.trim().isNotEmpty);
+        switch (_destino) {
+          DestinoDetectado.abono => _deudaId != null,
+          DestinoDetectado.pago => _gastoId != null,
+          DestinoDetectado.traslado => _cuentaId != null,
+          _ => _nombre.text.trim().isNotEmpty,
+        };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,25 +192,37 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
           ),
         ],
         const SizedBox(height: Espacio.xl),
-        SegmentedButton<DestinoDetectado>(
-          showSelectedIcon: false,
-          expandedInsets: EdgeInsets.zero,
-          segments: [
+        const _Titulo('¿Qué fue?'),
+        _Chips(
+          hijos: [
             for (final d in _destinos)
-              ButtonSegment(
-                value: d,
-                label: Text(
-                  d == DestinoDetectado.abono && _d.entra
-                      ? 'Me pagaron'
-                      : d.etiqueta,
+              ChoiceChip(
+                avatar: Icon(
+                  _icono(d),
+                  size: 18,
+                  color: _destino == d ? c.sobreAcento : c.tinta2,
                 ),
+                label: Text(_etiqueta(d)),
+                selected: _destino == d,
+                showCheckmark: false,
+                onSelected: (_) => setState(() => _destino = d),
               ),
           ],
-          selected: {_destino},
-          onSelectionChanged: (s) => setState(() => _destino = s.first),
         ),
         const SizedBox(height: Espacio.l),
-        if (_destino == DestinoDetectado.abono)
+        if (_destino == DestinoDetectado.pago)
+          _ElegirGasto(
+            detectado: _d,
+            elegido: _gastoId,
+            alElegir: (id) => setState(() => _gastoId = id),
+          )
+        else if (_destino == DestinoDetectado.traslado)
+          _ElegirCuenta(
+            detectado: _d,
+            elegida: _cuentaId,
+            alElegir: (id) => setState(() => _cuentaId = id),
+          )
+        else if (_destino == DestinoDetectado.abono)
           _ElegirDeuda(
             entra: _d.entra,
             elegida: _deudaId,
@@ -280,6 +346,140 @@ class _EstadoHojaRevisar extends ConsumerState<HojaRevisar> {
           const SizedBox(height: Espacio.m),
           Text(_d.texto, style: textos.bodySmall?.copyWith(color: c.tinta3)),
         ],
+      ],
+    );
+  }
+}
+
+/// Qué gasto del mes se pagó. Los del mismo valor van primero y, si solo hay uno, ya viene
+/// elegido; si se pagó otra cifra se dice qué pasará con el gasto.
+class _ElegirGasto extends ConsumerWidget {
+  const _ElegirGasto({
+    required this.detectado,
+    required this.elegido,
+    required this.alElegir,
+  });
+
+  final Detectado detectado;
+  final String? elegido;
+  final ValueChanged<String> alElegir;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textos = Theme.of(context).textTheme;
+    final c = context.colores;
+    final pagado = detectado.monto.abs();
+    return ref
+        .watch(gastosPorPagarDeProvider(detectado.id))
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) =>
+              Text(e is ErrorApi ? e.mensaje : 'No se pudo cargar'),
+          data: (gastos) {
+            if (gastos.isEmpty) {
+              return Text(
+                'No hay gastos por pagar en el mes de este movimiento. '
+                'Regístralo como «Gasto nuevo».',
+                style: textos.bodyMedium?.copyWith(color: c.tinta2),
+              );
+            }
+            final elegidoAhora = gastos
+                .where((g) => g.id == elegido)
+                .firstOrNull;
+            if (elegido == null && gastos.first.pendiente == pagado) {
+              // El del mismo valor, elegido de entrada.
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => alElegir(gastos.first.id),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _Titulo('¿Cuál pagaste?'),
+                _Chips(
+                  hijos: [
+                    for (final g in gastos)
+                      ChoiceChip(
+                        avatar: Icon(
+                          Iconos.deCategoria(g.categoria),
+                          size: 18,
+                          color: elegido == g.id ? c.sobreAcento : c.tinta2,
+                        ),
+                        label: Text(
+                          '${g.nombre} · ${Formato.pesos(g.pendiente)}',
+                        ),
+                        selected: elegido == g.id,
+                        showCheckmark: false,
+                        onSelected: (_) => alElegir(g.id),
+                      ),
+                  ],
+                ),
+                if (elegidoAhora != null && elegidoAhora.pendiente != pagado)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Espacio.s),
+                    child: Text(
+                      pagado > elegidoAhora.pendiente
+                          ? 'Pagaste ${Formato.pesos(pagado - elegidoAhora.pendiente)} '
+                                'más de lo que faltaba: el gasto sube a lo que pagaste.'
+                          : 'Queda faltando '
+                                '${Formato.pesos(elegidoAhora.pendiente - pagado)}.',
+                      style: textos.bodySmall?.copyWith(color: c.tinta2),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+  }
+}
+
+/// La otra cuenta propia: a dónde fue la plata que salió, o de dónde vino la que entró.
+class _ElegirCuenta extends ConsumerWidget {
+  const _ElegirCuenta({
+    required this.detectado,
+    required this.elegida,
+    required this.alElegir,
+  });
+
+  final Detectado detectado;
+  final String? elegida;
+  final ValueChanged<String> alElegir;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textos = Theme.of(context).textTheme;
+    final c = context.colores;
+    final cuentas = ref.watch(cuentasActivasProvider);
+    final banco = detectado.cuentaNombre;
+    final otras = cuentas.where((x) => x.id != detectado.cuentaId).toList();
+    if (banco == null || otras.isEmpty) {
+      return Text(
+        'Para moverla entre cuentas, anota primero tus cuentas en «Mis cuentas».',
+        style: textos.bodyMedium?.copyWith(color: c.tinta2),
+      );
+    }
+    final otra = otras.where((x) => x.id == elegida).firstOrNull;
+    final ruta = otra == null
+        ? 'Elige la cuenta'
+        : detectado.entra
+        ? '${otra.nombre} → $banco'
+        : '$banco → ${otra.nombre}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Titulo(detectado.entra ? '¿De dónde vino?' : '¿A dónde fue?'),
+        SelectorCuenta(
+          cuentas: otras,
+          elegida: elegida,
+          envolver: true,
+          alElegir: (cuenta) => alElegir(cuenta.id),
+        ),
+        const SizedBox(height: Espacio.s),
+        Text(
+          '$ruta. No cuenta como gasto ni ingreso: solo cambia cuánto hay en '
+          'cada cuenta.',
+          style: textos.bodySmall?.copyWith(color: c.tinta2),
+        ),
       ],
     );
   }

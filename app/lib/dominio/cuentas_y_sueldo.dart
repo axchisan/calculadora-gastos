@@ -61,6 +61,27 @@ class Cuenta {
   );
 }
 
+/// La cuenta principal: el primer banco activo o, sin bancos, la primera que no sea efectivo.
+/// Es la que el servidor supone cuando algo no dice su cuenta.
+Cuenta? cuentaPrincipal(List<Cuenta> cuentas) {
+  final activas = cuentas.where((c) => c.activa).toList();
+  for (final c in activas) {
+    if (c.tipo == TipoCuenta.banco) return c;
+  }
+  for (final c in activas) {
+    if (c.tipo != TipoCuenta.efectivo) return c;
+  }
+  return null;
+}
+
+/// La cuenta de efectivo, si hay.
+Cuenta? cuentaDeEfectivo(List<Cuenta> cuentas) {
+  for (final c in cuentas) {
+    if (c.activa && c.tipo == TipoCuenta.efectivo) return c;
+  }
+  return null;
+}
+
 /// Cómo llega a Colombia un ingreso cobrado en otra moneda.
 enum MedioCobro {
   transferencia('TRANSFERENCIA', 'Transferencia directa'),

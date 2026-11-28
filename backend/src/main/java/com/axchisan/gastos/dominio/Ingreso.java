@@ -52,6 +52,10 @@ public class Ingreso {
     @Column
     private String notas;
 
+    /** La cuenta de la que salió o a la que entró; si falta, la app la supone (ver CambiosDeCuentas). */
+    @Column(name = "cuenta_id")
+    private UUID cuentaId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -150,5 +154,13 @@ public class Ingreso {
 
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public UUID getCuentaId() {
+        return cuentaId;
+    }
+
+    public void setCuentaId(UUID cuentaId) {
+        this.cuentaId = cuentaId;
     }
 }

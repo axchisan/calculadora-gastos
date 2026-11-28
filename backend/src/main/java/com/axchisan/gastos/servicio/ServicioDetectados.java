@@ -66,12 +66,15 @@ public class ServicioDetectados {
     private final ServicioGastos gastos;
     private final ServicioDeudas deudas;
     private final CuentaRepository cuentas;
+    private final ServicioTraslados traslados;
 
     public ServicioDetectados(MovimientoDetectadoRepository detectados,
                               ReglaDeteccionRepository reglas, UsuarioRepository usuarios,
                               MesPresupuestalRepository meses, ServicioMovimientos movimientos,
                               ServicioCompras compras, ServicioGastos gastos,
-                              ServicioDeudas deudas, CuentaRepository cuentas) {
+                              ServicioDeudas deudas, CuentaRepository cuentas,
+                              ServicioTraslados traslados) {
+        this.traslados = traslados;
         this.detectados = detectados;
         this.reglas = reglas;
         this.usuarios = usuarios;
@@ -92,10 +95,20 @@ public class ServicioDetectados {
      * @param deudaId     la deuda a la que se abona, o de la que se cobra
      * @param mesId       por defecto, el mes presupuestal de la fecha del movimiento
      * @param siempre     crear una regla para que lo siguiente de esa contraparte llegue igual
+     * @param gastoId     el gasto del mes que se paga ({@code PAGO}); si falta, el sugerido
+     * @param cuentaId    la otra cuenta propia de un traslado; si falta, la sugerida
      */
     public record Aceptacion(ReglaDeteccion.Destino destino, String descripcion,
                              CategoriaGasto categoria, TipoIngreso tipoIngreso, MedioPago medio,
-                             UUID deudaId, UUID mesId, boolean siempre) {
+                             UUID deudaId, UUID mesId, boolean siempre, UUID gastoId,
+                             UUID cuentaId) {
+
+        public Aceptacion(ReglaDeteccion.Destino destino, String descripcion,
+                          CategoriaGasto categoria, TipoIngreso tipoIngreso, MedioPago medio,
+                          UUID deudaId, UUID mesId, boolean siempre) {
+            this(destino, descripcion, categoria, tipoIngreso, medio, deudaId, mesId, siempre,
+                    null, null);
+        }
     }
 
     public enum Resultado { NUEVO, REPETIDO, IGNORADO }
@@ -229,7 +242,7 @@ public class ServicioDetectados {
     /**
      * Las transferencias entre cuentas del mismo titular (de Bancolombia a su Nequi, a su Nu)
      * no son ni gasto ni ingreso. El extracto trae el nombre completo del titular; con él se
-     * crea, una sola vez, una regla que las descarta. Se compara con las tres primeras palabras,
+     * crea, una sola vez, una regla que las propone como traslado. Se compara con las tres primeras palabras,
      * la tercera recortada (seis letras como mucho, y nunca entera), porque el banco trunca
      * los nombres de cuentas según el espacio que tiene.
      */
@@ -248,17 +261,36 @@ public class ServicioDetectados {
                 .anyMatch(r -> r.getCampo() == ReglaDeteccion.Campo.CONTRAPARTE
                         && r.getValor().equalsIgnoreCase(valor));
         if (!existe) {
+            // Antes se descartaban; ahora se proponen como traslado para que el saldo de cada
+            // cuenta siga a la plata.
             reglas.saveAndFlush(new ReglaDeteccion(usuario, ReglaDeteccion.Campo.CONTRAPARTE,
-                    valor, ReglaDeteccion.Accion.DESCARTAR, null, null, "Entre tus cuentas"));
+                    valor, ReglaDeteccion.Accion.SUGERIR, ReglaDeteccion.Destino.TRASLADO, null,
+                    "Entre tus cuentas"));
         }
     }
 
     // --- la bandeja ---
 
-    @Transactional(readOnly = true)
+    /**
+     * La bandeja. Lo pendiente que no viene de una regla del usuario vuelve a recibir la
+     * sugerencia de ahora: un gasto añadido después de que llegara el aviso, o una cuenta de
+     * efectivo recién creada, cambian lo que tiene sentido proponer.
+     */
+    @Transactional
     public List<MovimientoDetectado> listar(UUID usuarioId, Collection<Estado> estados) {
-        return detectados.listar(usuarioId,
+        List<MovimientoDetectado> lista = detectados.listar(usuarioId,
                 estados == null || estados.isEmpty() ? List.of(Estado.PENDIENTE) : estados);
+        Contexto contexto = null;
+        for (MovimientoDetectado d : lista) {
+            if (d.getEstado() == Estado.PENDIENTE && d.getReglaId() == null
+                    && d.getClase() != null && d.getMonto() != null) {
+                if (contexto == null) {
+                    contexto = new Contexto(usuarioId);
+                }
+                sugerirPorDefecto(d, contexto, false);
+            }
+        }
+        return lista;
     }
 
     @Transactional
@@ -312,9 +344,12 @@ public class ServicioDetectados {
                 ? (d.getContraparte() == null ? "Movimiento" : d.getContraparte())
                 : a.descripcion().trim();
         UUID mesId = a.mesId() != null ? a.mesId() : mesDe(usuarioId, d.getFecha());
+        // La cuenta del banco que avisó: ahí entró o de ahí salió la plata.
+        UUID banco = cuentaDelBanco(usuarioId, d.getBanco()).map(Cuenta::getId).orElse(null);
         String tipo;
         UUID creado;
         String categoriaRegla;
+        UUID objetivoRegla = a.deudaId();
         switch (a.destino()) {
             case COMPRA -> {
                 exigirQueSale(entra);
@@ -325,8 +360,13 @@ public class ServicioDetectados {
                     throw new IllegalArgumentException(
                             "Lo que avisa el banco salió de la cuenta: no puede ser a crédito");
                 }
-                creado = compras.registrar(usuarioId, mesId, d.getFecha(), descripcion, categoria,
-                        d.getMonto(), medio, null, null, OrigenCompra.NOTIFICACION).getId();
+                UUID cuenta = medio == MedioPago.EFECTIVO
+                        ? CambiosDeCuentas.efectivo(cuentas.listarDelUsuario(usuarioId))
+                                .map(Cuenta::getId).orElse(null)
+                        : banco;
+                creado = compras.registrar(usuarioId, null, mesId, d.getFecha(), descripcion,
+                        categoria, d.getMonto(), medio, null, null, OrigenCompra.NOTIFICACION,
+                        cuenta).getId();
                 tipo = "COMPRA";
                 categoriaRegla = categoria.name();
             }
@@ -336,10 +376,49 @@ public class ServicioDetectados {
                         : a.categoria();
                 var gasto = gastos.crear(usuarioId, mesId, descripcion, categoria, d.getMonto(),
                         null, null);
-                gastos.marcarPagado(usuarioId, gasto.getId(), d.getFecha());
+                gastos.marcarPagado(usuarioId, gasto.getId(), d.getFecha(), banco);
                 creado = gasto.getId();
                 tipo = "GASTO";
                 categoriaRegla = categoria.name();
+            }
+            case PAGO -> {
+                exigirQueSale(entra);
+                UUID gastoId = a.gastoId() != null ? a.gastoId()
+                        : d.getSugerenciaDestino() == ReglaDeteccion.Destino.PAGO
+                                ? d.getSugerenciaObjetivo() : null;
+                if (gastoId == null) {
+                    throw new IllegalArgumentException("Falta elegir qué gasto se pagó");
+                }
+                var gasto = gastos.pagarCon(usuarioId, gastoId, d.getMonto(), d.getFecha(),
+                        banco);
+                creado = gasto.getId();
+                tipo = "GASTO";
+                descripcion = gasto.getNombre();
+                categoriaRegla = gasto.getCategoria().name();
+                // Cada mes el gasto es otro: la regla lo recuerda por el nombre.
+                objetivoRegla = null;
+            }
+            case TRASLADO -> {
+                UUID otra = a.cuentaId() != null ? a.cuentaId()
+                        : d.getSugerenciaDestino() == ReglaDeteccion.Destino.TRASLADO
+                                ? d.getSugerenciaObjetivo() : null;
+                if (otra == null) {
+                    throw new IllegalArgumentException("Falta elegir la otra cuenta");
+                }
+                if (banco == null) {
+                    throw new IllegalArgumentException(
+                            "Anota primero tu cuenta de " + d.getBanco() + " en Mis cuentas");
+                }
+                var t = entra
+                        ? traslados.crear(usuarioId, null, otra, banco, d.getMonto(),
+                                d.getFecha(), null)
+                        : traslados.crear(usuarioId, null, banco, otra, d.getMonto(),
+                                d.getFecha(), null);
+                creado = t.getId();
+                tipo = "TRASLADO";
+                descripcion = t.getOrigen().getNombre() + " → " + t.getDestino().getNombre();
+                categoriaRegla = null;
+                objetivoRegla = otra;
             }
             case INGRESO -> {
                 if (!entra) {
@@ -381,11 +460,50 @@ public class ServicioDetectados {
         }
         d.aceptar(tipo, creado, descripcion);
         if (a.siempre()) {
+            boolean sinNombre = a.destino() == ReglaDeteccion.Destino.ABONO
+                    || a.destino() == ReglaDeteccion.Destino.TRASLADO;
             recordar(usuarioId, d, ReglaDeteccion.Accion.SUGERIR, a.destino(), categoriaRegla,
-                    a.destino() == ReglaDeteccion.Destino.ABONO ? null : descripcion,
-                    a.deudaId());
+                    sinNombre ? null : descripcion, objetivoRegla);
         }
         return d;
+    }
+
+    /**
+     * La cuenta propia del banco que avisó: la que lleva su nombre («Bancolombia») o, si ninguna,
+     * la cuenta principal.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Cuenta> cuentaDelBanco(UUID usuarioId, String banco) {
+        List<Cuenta> todas = cuentas.listarDelUsuario(usuarioId);
+        if (banco != null && !banco.isBlank()) {
+            String buscado = ReglaDeteccion.normalizar(banco);
+            Optional<Cuenta> conNombre = todas.stream().filter(Cuenta::isActiva)
+                    .filter(c -> ReglaDeteccion.normalizar(c.getNombre()).contains(buscado))
+                    .findFirst();
+            if (conNombre.isPresent()) {
+                return conNombre;
+            }
+        }
+        return CambiosDeCuentas.principal(todas);
+    }
+
+    /**
+     * Los gastos del mes del movimiento que tienen algo por pagar, con los del mismo valor
+     * primero: son los candidatos para «Pagar un gasto fijo».
+     */
+    @Transactional(readOnly = true)
+    public List<ServicioMovimientos.PorPagar> porPagarPara(UUID usuarioId, UUID id) {
+        MovimientoDetectado d = buscar(usuarioId, id);
+        YearMonth periodo = ServicioInicio.periodoDe(d.getFecha());
+        return meses.buscarPorPeriodo(usuarioId, (short) periodo.getYear(),
+                        (short) periodo.getMonthValue())
+                .map(m -> movimientos.del(usuarioId, m.getId()).porPagar())
+                .orElse(List.of())
+                .stream()
+                .sorted(Comparator.comparing(
+                        (ServicioMovimientos.PorPagar p) -> d.getMonto() == null
+                                || p.pendiente().compareTo(d.getMonto()) != 0))
+                .toList();
     }
 
     private static void exigirQueSale(boolean entra) {
@@ -471,8 +589,12 @@ public class ServicioDetectados {
     private final class Contexto {
         private final UUID usuarioId;
         private final List<ReglaDeteccion> reglasDelUsuario;
-        private final Map<YearMonth, List<Movimiento>> registrados = new HashMap<>();
+        private final Map<YearMonth, Optional<ServicioMovimientos.MovimientosDelMes>> delMes =
+                new HashMap<>();
         private final Set<UUID> reclamados;
+        /** Gastos ya propuestos como pago de otro aviso de este lote. */
+        private final Set<UUID> gastosPropuestos = new HashSet<>();
+        private List<Cuenta> cuentasDelUsuario;
 
         Contexto(UUID usuarioId) {
             this.usuarioId = usuarioId;
@@ -480,12 +602,28 @@ public class ServicioDetectados {
             this.reclamados = new HashSet<>(detectados.registradosReclamados(usuarioId));
         }
 
-        List<Movimiento> registradosEn(YearMonth periodo) {
-            return registrados.computeIfAbsent(periodo, p -> meses
+        private Optional<ServicioMovimientos.MovimientosDelMes> mes(YearMonth periodo) {
+            return delMes.computeIfAbsent(periodo, p -> meses
                     .buscarPorPeriodo(usuarioId, (short) p.getYear(), (short) p.getMonthValue())
                     .map(MesPresupuestal::getId)
-                    .map(mesId -> movimientos.del(usuarioId, mesId).movimientos())
-                    .orElse(List.of()));
+                    .map(mesId -> movimientos.del(usuarioId, mesId)));
+        }
+
+        List<Movimiento> registradosEn(YearMonth periodo) {
+            return mes(periodo).map(ServicioMovimientos.MovimientosDelMes::movimientos)
+                    .orElse(List.of());
+        }
+
+        List<ServicioMovimientos.PorPagar> porPagarEn(YearMonth periodo) {
+            return mes(periodo).map(ServicioMovimientos.MovimientosDelMes::porPagar)
+                    .orElse(List.of());
+        }
+
+        List<Cuenta> cuentas() {
+            if (cuentasDelUsuario == null) {
+                cuentasDelUsuario = cuentas.listarDelUsuario(usuarioId);
+            }
+            return cuentasDelUsuario;
         }
     }
 
@@ -509,11 +647,6 @@ public class ServicioDetectados {
                 break;
             }
         }
-        if (d.getClase() == ClaseMovimiento.RETIRO) {
-            // Sacar del cajero mueve plata de la cuenta al efectivo: no es un gasto.
-            d.descartar("Retiro de cajero: el efectivo sigue siendo tuyo");
-            return;
-        }
         Optional<Movimiento> registrado = yaRegistrado(d, contexto);
         if (registrado.isPresent()) {
             Movimiento m = registrado.get();
@@ -523,9 +656,81 @@ public class ServicioDetectados {
             d.marcarYaRegistrado(m.tipo().name(), m.id(), "Ya está: " + m.titulo());
             return;
         }
-        if (d.getSugerenciaDestino() == null) {
-            d.sugerir(destinoPorDefecto(d.getClase()), null, null);
+        if (d.getSugerenciaDestino() == ReglaDeteccion.Destino.PAGO
+                && d.getSugerenciaObjetivo() == null) {
+            // La regla recuerda el gasto por su nombre: se busca el de este mes.
+            gastoPendiente(d, contexto, p -> p.nombre().equalsIgnoreCase(
+                    d.getSugerenciaNombre() == null ? "" : d.getSugerenciaNombre()))
+                    .ifPresent(p -> d.sugerir(ReglaDeteccion.Destino.PAGO, p.categoria(),
+                            p.nombre(), p.id()));
+            return;
         }
+        if (d.getSugerenciaDestino() != null) {
+            return;
+        }
+        sugerirPorDefecto(d, contexto, true);
+    }
+
+    /**
+     * Lo que se propone cuando ninguna regla dice nada: traslado para retiros y consignaciones,
+     * el pago de un gasto del mes si sale justo lo que le falta, y si no, según la clase.
+     *
+     * @param puedeDescartar si un retiro sin cuenta de efectivo se descarta (al llegar) o se
+     *                       deja como está (al refrescar la bandeja)
+     */
+    private void sugerirPorDefecto(MovimientoDetectado d, Contexto contexto,
+                                   boolean puedeDescartar) {
+        Optional<UUID> efectivo = CambiosDeCuentas.efectivo(contexto.cuentas())
+                .map(Cuenta::getId);
+        if (d.getClase() == ClaseMovimiento.RETIRO || esConsignacion(d)) {
+            // Sacar del cajero o consignar mueve plata entre la cuenta y el efectivo: no es
+            // gasto ni ingreso. Sin cuenta de efectivo no hay a dónde llevarla.
+            if (efectivo.isPresent()) {
+                d.sugerir(ReglaDeteccion.Destino.TRASLADO, null, null, efectivo.get());
+            } else if (d.getClase() == ClaseMovimiento.RETIRO) {
+                if (puedeDescartar) {
+                    d.descartar("Retiro de cajero: el efectivo sigue siendo tuyo");
+                }
+            } else {
+                d.sugerir(ReglaDeteccion.Destino.INGRESO, null, null);
+            }
+            return;
+        }
+        if (!Boolean.TRUE.equals(d.getEntra())) {
+            // Lo que sale por lo mismo que falta pagar de un gasto del mes es, casi seguro, ese
+            // pago: la cuota de una suscripción compartida, el arriendo.
+            Optional<ServicioMovimientos.PorPagar> gasto = gastoPendiente(d, contexto,
+                    p -> p.pendiente().compareTo(d.getMonto()) == 0);
+            if (gasto.isPresent()) {
+                ServicioMovimientos.PorPagar p = gasto.get();
+                contexto.gastosPropuestos.add(p.id());
+                d.sugerir(ReglaDeteccion.Destino.PAGO, p.categoria(), p.nombre(), p.id());
+                return;
+            }
+        }
+        d.sugerir(destinoPorDefecto(d.getClase()), null, null);
+    }
+
+    /** Un gasto con algo por pagar en el mes del movimiento que cumpla la condición. */
+    private Optional<ServicioMovimientos.PorPagar> gastoPendiente(
+            MovimientoDetectado d, Contexto contexto,
+            java.util.function.Predicate<ServicioMovimientos.PorPagar> condicion) {
+        return contexto.porPagarEn(ServicioInicio.periodoDe(d.getFecha())).stream()
+                .filter(p -> !contexto.gastosPropuestos.contains(p.id()))
+                .filter(condicion)
+                .findFirst();
+    }
+
+    /** «Recibiste una consignación … desde corresponsal»: casi siempre efectivo propio. */
+    private static boolean esConsignacion(MovimientoDetectado d) {
+        if (d.getClase() != ClaseMovimiento.TRANSFERENCIA_RECIBIDA) {
+            return false;
+        }
+        String contra = d.getContraparte() == null ? ""
+                : ReglaDeteccion.normalizar(d.getContraparte());
+        String texto = d.getTexto() == null ? "" : ReglaDeteccion.normalizar(d.getTexto());
+        return contra.equals("corresponsal") || contra.equals("cajero")
+                || contra.equals("oficina") || texto.contains("consignacion");
     }
 
     /**
@@ -559,7 +764,10 @@ public class ServicioDetectados {
         }
         return periodos.stream()
                 .flatMap(p -> contexto.registradosEn(p).stream())
-                .filter(m -> m.monto() != null && m.monto().compareTo(d.montoConSigno()) == 0)
+                // Un traslado no tiene signo: es salida para una cuenta y entrada para la otra.
+                .filter(m -> m.monto() != null && (m.tipo() == TipoMovimiento.TRASLADO
+                        ? m.monto().compareTo(d.getMonto()) == 0
+                        : m.monto().compareTo(d.montoConSigno()) == 0))
                 .filter(m -> m.fecha() != null
                         && distancia(m.fecha(), d.getFecha()) <= TOLERANCIA_DIAS)
                 .filter(m -> m.tipo() == TipoMovimiento.SUELDO

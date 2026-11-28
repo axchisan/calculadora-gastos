@@ -168,7 +168,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Salió plata'), findsOneWidget);
       expect(find.text('Compra'), findsOneWidget);
-      expect(find.text('Gasto'), findsOneWidget);
+      expect(find.text('Gasto nuevo'), findsOneWidget);
+      expect(find.text('Pagar un gasto fijo'), findsOneWidget);
+      expect(find.text('Entre mis cuentas'), findsOneWidget);
       expect(find.text('Registrar'), findsOneWidget);
       expect(find.text('Ya estaba apuntado'), findsOneWidget);
     },

@@ -232,20 +232,21 @@ class DetectadosTest {
         assertThat(r.get("leidos").asInt()).isEqualTo(8);
         assertThat(r.get("anteriores").asInt()).isEqualTo(1);
         assertThat(r.get("duplicados").asInt()).isEqualTo(1);
-        // Intereses, retiro y la transferencia a una cuenta propia (el titular, truncado).
-        assertThat(r.get("descartados").asInt()).isEqualTo(3);
-        assertThat(r.get("pendientes").asInt()).isEqualTo(3);
+        // Intereses y el retiro (sin cuenta de efectivo no hay a dónde llevarlo). La
+        // transferencia a una cuenta propia (el titular, truncado) queda como traslado.
+        assertThat(r.get("descartados").asInt()).isEqualTo(2);
+        assertThat(r.get("pendientes").asInt()).isEqualTo(4);
         assertThat(r.get("desde").asText()).isEqualTo("2026-08-12");
         assertThat(r.get("hasta").asText()).isEqualTo("2026-08-15");
-        // La compra del SMS, lo de Nequi y las dos compras iguales en la papelería.
-        assertThat(bandeja()).hasSize(4);
+        // La compra del SMS, lo de Nequi, las dos compras iguales en la papelería y el traslado.
+        assertThat(bandeja()).hasSize(5);
 
         // Importar el mismo PDF otra vez no agrega nada.
         JsonNode otraVez = importar(pdf);
         assertThat(otraVez.get("yaEstaban").asInt()).isEqualTo(7);
         assertThat(otraVez.get("anteriores").asInt()).isEqualTo(1);
         assertThat(otraVez.get("pendientes").asInt()).isZero();
-        assertThat(bandeja()).hasSize(4);
+        assertThat(bandeja()).hasSize(5);
     }
 
     @Test

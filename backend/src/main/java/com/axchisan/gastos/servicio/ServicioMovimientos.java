@@ -15,6 +15,7 @@ import com.axchisan.gastos.dominio.TipoIngreso;
 import com.axchisan.gastos.dominio.TipoMovimientoAhorro;
 import com.axchisan.gastos.repositorio.AbonoDeudaRepository;
 import com.axchisan.gastos.repositorio.CompraRepository;
+import com.axchisan.gastos.repositorio.CuentaRepository;
 import com.axchisan.gastos.repositorio.CuotaCreditoRepository;
 import com.axchisan.gastos.repositorio.FuenteIngresoRepository;
 import com.axchisan.gastos.repositorio.GastoRepository;
@@ -22,6 +23,9 @@ import com.axchisan.gastos.repositorio.IngresoRepository;
 import com.axchisan.gastos.repositorio.MesPresupuestalRepository;
 import com.axchisan.gastos.repositorio.MovimientoAhorroRepository;
 import com.axchisan.gastos.repositorio.PagoRecibidoRepository;
+import com.axchisan.gastos.repositorio.TrasladoRepository;
+import com.axchisan.gastos.dominio.Cuenta;
+import com.axchisan.gastos.dominio.Traslado;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,12 +60,17 @@ public class ServicioMovimientos {
     private final FuenteIngresoRepository fuentes;
     private final PagoRecibidoRepository pagosRecibidos;
     private final ServicioResumen resumen;
+    private final CuentaRepository cuentas;
+    private final TrasladoRepository traslados;
 
     public ServicioMovimientos(MesPresupuestalRepository meses, IngresoRepository ingresos,
                                GastoRepository gastos, CompraRepository compras,
                                AbonoDeudaRepository abonos, CuotaCreditoRepository cuotas,
                                MovimientoAhorroRepository ahorro, FuenteIngresoRepository fuentes,
-                               PagoRecibidoRepository pagosRecibidos, ServicioResumen resumen) {
+                               PagoRecibidoRepository pagosRecibidos, ServicioResumen resumen,
+                               CuentaRepository cuentas, TrasladoRepository traslados) {
+        this.cuentas = cuentas;
+        this.traslados = traslados;
         this.meses = meses;
         this.ingresos = ingresos;
         this.gastos = gastos;
@@ -75,7 +84,11 @@ public class ServicioMovimientos {
     }
 
     /** De dónde sale cada movimiento: decide qué se puede hacer con él en la app. */
-    public enum TipoMovimiento { SUELDO, INGRESO, GASTO, COMPRA, ABONO, CUOTA, AHORRO, TARJETA }
+    public enum TipoMovimiento {
+        SUELDO, INGRESO, GASTO, COMPRA, ABONO, CUOTA, AHORRO, TARJETA,
+        /** Plata entre cuentas propias: se ve, pero no entra ni sale del mes. */
+        TRASLADO
+    }
 
     /**
      * Una línea de la lista.
@@ -87,10 +100,19 @@ public class ServicioMovimientos {
      * @param cuenta      si suma al disponible del mes; una compra a crédito sale después
      * @param etiqueta    marca breve: FIJO, PRESTAMO, CREDITO
      * @param detalle     una frase corta bajo el título: «Se paga el 4 dic», «Falta $20.000»
+     * @param cuentaId    la cuenta de la que salió o a la que entró, si se dijo
      */
     public record Movimiento(TipoMovimiento tipo, UUID id, LocalDate fecha, String titulo,
                              String categoria, BigDecimal monto, boolean cuenta, String etiqueta,
-                             String detalle, String notas, OffsetDateTime creado) {
+                             String detalle, String notas, OffsetDateTime creado,
+                             UUID cuentaId) {
+
+        public Movimiento(TipoMovimiento tipo, UUID id, LocalDate fecha, String titulo,
+                          String categoria, BigDecimal monto, boolean cuenta, String etiqueta,
+                          String detalle, String notas, OffsetDateTime creado) {
+            this(tipo, id, fecha, titulo, categoria, monto, cuenta, etiqueta, detalle, notas,
+                    creado, null);
+        }
     }
 
     /** Un gasto del mes con algo por pagar. */
@@ -116,12 +138,18 @@ public class ServicioMovimientos {
         YearMonth periodo = mes.periodo();
         LocalDate inicio = ServicioInicio.vencimientoEn(periodo, 28);
 
+        Map<UUID, String> nombres = new java.util.HashMap<>();
+        for (Cuenta c : cuentas.listarDelUsuario(usuarioId)) {
+            nombres.put(c.getId(), c.getNombre());
+        }
+
         List<Movimiento> lista = new ArrayList<>();
         lista.addAll(sueldo(usuarioId, mes, inicio));
-        lista.addAll(ingresosCobrados(mesId));
+        lista.addAll(ingresosCobrados(mesId, nombres));
         List<PorPagar> porPagar = new ArrayList<>();
-        lista.addAll(gastosPagados(mes, inicio, porPagar));
-        lista.addAll(comprasDelMes(mesId));
+        lista.addAll(gastosPagados(mes, inicio, porPagar, nombres));
+        lista.addAll(comprasDelMes(mesId, nombres));
+        lista.addAll(trasladosEntre(usuarioId, inicio, inicio.plusMonths(1).minusDays(1)));
         lista.addAll(abonosDelMes(mesId));
         lista.addAll(cuotasPagadas(usuarioId, periodo));
         lista.addAll(movimientosDeAhorro(mesId));
@@ -170,13 +198,30 @@ public class ServicioMovimientos {
         return resultado;
     }
 
-    private List<Movimiento> ingresosCobrados(UUID mesId) {
+    private List<Movimiento> ingresosCobrados(UUID mesId, Map<UUID, String> nombres) {
         return ingresos.listarDelMes(mesId).stream()
                 .filter(Ingreso::isRecibido)
                 .map(i -> new Movimiento(TipoMovimiento.INGRESO, i.getId(), i.getFecha(),
                         i.getConcepto(), i.getTipo().name(), i.getMonto(), true,
-                        i.getTipo() == TipoIngreso.PRESTAMO ? "PRESTAMO" : null, null,
-                        i.getNotas(), i.getCreatedAt()))
+                        i.getTipo() == TipoIngreso.PRESTAMO ? "PRESTAMO" : null,
+                        nombreDe(i.getCuentaId(), nombres, null),
+                        i.getNotas(), i.getCreatedAt(), i.getCuentaId()))
+                .toList();
+    }
+
+    /** El nombre de la cuenta para el detalle de la línea; si no se dijo, {@code siNo}. */
+    private static String nombreDe(UUID cuentaId, Map<UUID, String> nombres, String siNo) {
+        return cuentaId == null ? siNo : nombres.getOrDefault(cuentaId, siNo);
+    }
+
+    /** Lo que se movió entre cuentas propias en el periodo del mes (del 28 al 27). */
+    private List<Movimiento> trasladosEntre(UUID usuarioId, LocalDate desde, LocalDate hasta) {
+        return traslados.entre(usuarioId, desde, hasta).stream()
+                .map((Traslado t) -> new Movimiento(TipoMovimiento.TRASLADO, t.getId(),
+                        t.getFecha(), ServicioTraslados.titulo(t), "TRASLADO", t.getMonto(),
+                        false, null,
+                        t.getOrigen().getNombre() + " → " + t.getDestino().getNombre(),
+                        t.getNota(), t.getCreatedAt(), null))
                 .toList();
     }
 
@@ -185,7 +230,7 @@ public class ServicioMovimientos {
      * Un gasto en cero (como el transporte de un mes sin pasajes) no aparece en ninguno.
      */
     private List<Movimiento> gastosPagados(MesPresupuestal mes, LocalDate inicio,
-                                           List<PorPagar> porPagar) {
+                                           List<PorPagar> porPagar, Map<UUID, String> nombres) {
         List<Movimiento> resultado = new ArrayList<>();
         for (Gasto g : gastos.listarDelMes(mes.getId())) {
             boolean fijo = g.getPlantillaId() != null || g.getOrigen() == OrigenGasto.PLANTILLA;
@@ -204,26 +249,28 @@ public class ServicioMovimientos {
                         g.getFechaPago() != null ? g.getFechaPago() : inicio, g.getNombre(),
                         g.getCategoria().name(), g.getMontoPagado().negate(), true,
                         fijo ? "FIJO" : null,
-                        pendiente.signum() > 0 ? "Pagado en parte" : null, g.getNotas(),
-                        g.getCreatedAt()));
+                        pendiente.signum() > 0 ? "Pagado en parte"
+                                : nombreDe(g.getCuentaId(), nombres, null),
+                        g.getNotas(), g.getCreatedAt(), g.getCuentaId()));
             }
         }
         return resultado;
     }
 
     /** Las compras del día a día. Las de crédito se ven, pero salen cuando vence el corte. */
-    private List<Movimiento> comprasDelMes(UUID mesId) {
+    private List<Movimiento> comprasDelMes(UUID mesId, Map<UUID, String> nombres) {
         return compras.listarDelMes(mesId).stream()
                 .map((Compra c) -> {
                     boolean credito = c.getMedio() == MedioPago.CREDITO;
                     String detalle = credito
                             ? (c.getTarjeta() == null ? "A crédito" : c.getTarjeta().getNombre())
                                     + " · se paga el " + ServicioInicio.diaYMes(c.vencimiento())
-                            : c.getMedio() == MedioPago.DEBITO ? "Débito" : "Efectivo";
+                            : nombreDe(c.getCuentaId(), nombres,
+                                    c.getMedio() == MedioPago.DEBITO ? "Débito" : "Efectivo");
                     return new Movimiento(TipoMovimiento.COMPRA, c.getId(), c.getFecha(),
                             c.getDescripcion(), c.getCategoria().name(), c.getMonto().negate(),
                             !credito, credito ? "CREDITO" : null, detalle, c.getNota(),
-                            c.getCreatedAt());
+                            c.getCreatedAt(), c.getCuentaId());
                 })
                 .toList();
     }

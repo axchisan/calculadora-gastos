@@ -76,6 +76,10 @@ public class Gasto {
     @Column(nullable = false)
     private short orden = 0;
 
+    /** La cuenta de la que salió o a la que entró; si falta, la app la supone (ver CambiosDeCuentas). */
+    @Column(name = "cuenta_id")
+    private UUID cuentaId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -322,5 +326,13 @@ public class Gasto {
 
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public UUID getCuentaId() {
+        return cuentaId;
+    }
+
+    public void setCuentaId(UUID cuentaId) {
+        this.cuentaId = cuentaId;
     }
 }

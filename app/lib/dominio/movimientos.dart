@@ -9,7 +9,10 @@ enum TipoMovimiento {
   abono('ABONO'),
   cuota('CUOTA'),
   ahorro('AHORRO'),
-  tarjeta('TARJETA');
+  tarjeta('TARJETA'),
+
+  /// Plata entre cuentas propias (retiro, consignación): no entra ni sale del mes.
+  traslado('TRASLADO');
 
   const TipoMovimiento(this.codigo);
 
@@ -35,6 +38,7 @@ class Movimiento {
     this.detalle,
     this.notas,
     this.pendiente = false,
+    this.cuentaId,
   });
 
   final TipoMovimiento tipo;
@@ -59,7 +63,13 @@ class Movimiento {
   /// Apuntado sin conexión y aún no enviado.
   final bool pendiente;
 
-  bool get entra => monto > 0;
+  /// La cuenta de la que salió o a la que entró, si se dijo al apuntarlo.
+  final String? cuentaId;
+
+  bool get entra => monto > 0 && !esTraslado;
+
+  /// Plata que solo cambió de cuenta.
+  bool get esTraslado => tipo == TipoMovimiento.traslado;
 
   /// La categoría de gasto, si lo es.
   CategoriaGasto? get categoriaGasto => switch (tipo) {
@@ -86,6 +96,7 @@ class Movimiento {
     TipoMovimiento.ingreso => tipoIngreso!.etiqueta,
     TipoMovimiento.cuota => 'Crédito',
     TipoMovimiento.tarjeta => 'Tarjeta',
+    TipoMovimiento.traslado => 'Entre tus cuentas',
     _ => categoriaGasto?.etiqueta ?? '',
   };
 
@@ -101,6 +112,7 @@ class Movimiento {
     detalle: j['detalle'] as String?,
     notas: j['notas'] as String?,
     pendiente: j['_pendiente'] == true,
+    cuentaId: j['cuentaId'] as String?,
   );
 }
 
@@ -189,7 +201,7 @@ class MovimientosDelMes {
       final pasaFiltro = switch (filtro) {
         FiltroMovimientos.todo => true,
         FiltroMovimientos.entradas => m.entra,
-        FiltroMovimientos.salidas => !m.entra,
+        FiltroMovimientos.salidas => !m.entra && !m.esTraslado,
       };
       if (!pasaFiltro) return false;
       if (texto.isEmpty) return true;

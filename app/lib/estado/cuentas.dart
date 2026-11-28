@@ -1,12 +1,27 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../datos/repositorio_cuentas.dart';
+import '../datos/repositorio_traslados.dart';
 import '../dominio/cuentas_y_sueldo.dart';
 import 'proveedores.dart';
 
 final repositorioCuentasProvider = Provider<RepositorioCuentas>(
   (ref) => RepositorioCuentas(ref.watch(clienteApiProvider)),
 );
+
+final repositorioTrasladosProvider = Provider<RepositorioTraslados>(
+  (ref) => RepositorioTraslados(ref.watch(clienteApiProvider)),
+);
+
+/// Las cuentas activas, en el orden de «Mis cuentas»; vacía mientras carga o sin cuentas.
+final cuentasActivasProvider = Provider<List<Cuenta>>((ref) {
+  return ref
+      .watch(cuentasProvider)
+      .maybeWhen(
+        data: (l) => l.where((c) => c.activa).toList(),
+        orElse: () => const <Cuenta>[],
+      );
+});
 
 /// Las cuentas con su saldo al día: el anotado más lo apuntado después. Por eso se vuelve a
 /// pedir también cuando se apunta una compra, un pago, un ingreso o un abono.
@@ -20,6 +35,7 @@ final cuentasProvider = FutureProvider<List<Cuenta>>((ref) {
     '/api/creditos',
     '/api/ahorro',
     '/api/detectados',
+    '/api/traslados',
   ], ref.invalidateSelf);
   final cambios = ref
       .read(clienteApiProvider)

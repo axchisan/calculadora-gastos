@@ -1,3 +1,4 @@
+import '../dominio/cuentas_y_sueldo.dart';
 import '../dominio/modelos.dart';
 import '../core/identificadores.dart';
 import 'cliente_api.dart';
@@ -27,8 +28,16 @@ class RepositorioCompras {
     MedioPago? medio,
     String? tarjetaId,
     String? nota,
+    Cuenta? cuenta,
   }) async {
     final id = nuevoIdentificador();
+    // Con una cuenta, el medio sale de ella: efectivo o débito.
+    if (cuenta != null) {
+      medio = cuenta.tipo == TipoCuenta.efectivo
+          ? MedioPago.efectivo
+          : MedioPago.debito;
+      tarjetaId = null;
+    }
     final cuando = fecha ?? DateTime.now();
     final dia = _fecha(cuando)!;
     final datos = await _api.publicar<Map<String, dynamic>>(
@@ -42,6 +51,7 @@ class RepositorioCompras {
         if (medio != null) 'medio': medio.codigo,
         'tarjetaId': ?tarjetaId,
         'nota': ?nota,
+        'cuentaId': ?cuenta?.id,
       },
       descripcion: 'Compra · $descripcion',
       // Sin conexión no se puede calcular el corte de una tarjeta: se muestra en el mes de la
@@ -61,6 +71,7 @@ class RepositorioCompras {
           'pagado': (medio ?? MedioPago.efectivo) != MedioPago.credito,
           'tarjetaId': tarjetaId,
           'nota': nota,
+          'cuentaId': cuenta?.id,
           '_pendiente': true,
         },
         tambien: [
@@ -78,7 +89,9 @@ class RepositorioCompras {
               'etiqueta': (medio ?? MedioPago.efectivo) == MedioPago.credito
                   ? 'CREDITO'
                   : null,
-              'detalle': (medio ?? MedioPago.efectivo).etiqueta,
+              'detalle':
+                  cuenta?.nombre ?? (medio ?? MedioPago.efectivo).etiqueta,
+              'cuentaId': cuenta?.id,
               'notas': nota,
               '_pendiente': true,
             },
@@ -102,6 +115,7 @@ class RepositorioCompras {
     MedioPago? medio,
     String? tarjetaId,
     String? nota,
+    String? cuentaId,
   }) async {
     final datos = await _api.modificar<Map<String, dynamic>>(
       '/api/compras/$compraId',
@@ -113,6 +127,7 @@ class RepositorioCompras {
         if (medio != null) 'medio': medio.codigo,
         'tarjetaId': ?tarjetaId,
         'nota': ?nota,
+        'cuentaId': ?cuentaId,
       },
     );
     return Compra.deJson(datos);

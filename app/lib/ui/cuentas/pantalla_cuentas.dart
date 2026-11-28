@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../dominio/inicio.dart';
 import '../../estado/inicio.dart';
+import '../apuntar/hoja_apuntar.dart';
 import '../comun/iconos.dart';
 import '../comun/componentes.dart';
 
@@ -83,6 +84,23 @@ class PantallaCuentas extends ConsumerWidget {
                     ],
                   ),
                 ),
+              if (lista.where((c) => c.activa).length >= 2) ...[
+                const SizedBox(height: Espacio.m),
+                OutlinedButton.icon(
+                  onPressed: () => _mover(context, ref),
+                  icon: const Icon(Iconos.traslado),
+                  label: const Text('Mover plata entre cuentas'),
+                ),
+                const SizedBox(height: Espacio.xs),
+                Text(
+                  'Sacar del cajero, consignar el efectivo o pasar al Nequi: no es '
+                  'gasto ni ingreso.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.colores.tinta2,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -92,6 +110,26 @@ class PantallaCuentas extends ConsumerWidget {
         onPressed: () => _nuevaCuenta(context, ref),
         child: const Icon(Iconos.anadir),
       ),
+    );
+  }
+
+  /// Abre Apuntar en «Mover», en el mes en curso.
+  Future<void> _mover(BuildContext context, WidgetRef ref) async {
+    final datos = ref.read(inicioProvider).valueOrNull;
+    final mesId = datos?.resumen?.mesId;
+    if (datos == null || mesId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Abre el mes en Movimientos antes de apuntar en él'),
+        ),
+      );
+      return;
+    }
+    await HojaApuntar.abrir(
+      context,
+      mesId: mesId,
+      periodo: datos.periodo,
+      tipo: TipoApunte.mover,
     );
   }
 

@@ -64,7 +64,8 @@ public class GastosController {
     public GastoDto pagar(@PathVariable UUID gastoId,
                           @RequestBody(required = false) MarcarPagadoRequest peticion) {
         return GastoDto.de(gastos.marcarPagado(UsuarioActual.id(), gastoId,
-                peticion == null ? null : peticion.fecha()));
+                peticion == null ? null : peticion.fecha(),
+                peticion == null ? null : peticion.cuentaId()));
     }
 
     @PostMapping("/api/gastos/{gastoId}/pendiente")
@@ -86,7 +87,7 @@ public class GastosController {
     @Operation(summary = "Registra un abono parcial")
     public GastoDto abonar(@PathVariable UUID gastoId, @Valid @RequestBody AbonarRequest peticion) {
         return GastoDto.de(gastos.abonar(UsuarioActual.id(), gastoId, peticion.importe(),
-                peticion.fecha()));
+                peticion.fecha(), peticion.cuentaId()));
     }
 
     @DeleteMapping("/api/gastos/{gastoId}")

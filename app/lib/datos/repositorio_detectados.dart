@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../dominio/detectados.dart';
 import '../dominio/modelos.dart';
+import '../dominio/movimientos.dart';
 import 'cliente_api.dart';
 
 /// La bandeja de movimientos que llegan del banco.
@@ -27,6 +28,8 @@ class RepositorioDetectados {
     MedioPago? medio,
     String? deudaId,
     bool siempre = false,
+    String? gastoId,
+    String? cuentaId,
   }) async {
     final datos = await _api.publicar<Map<String, dynamic>>(
       '/api/detectados/$id/aceptar',
@@ -38,9 +41,21 @@ class RepositorioDetectados {
         if (medio != null) 'medio': medio.codigo,
         'deudaId': ?deudaId,
         'siempre': siempre,
+        'gastoId': ?gastoId,
+        'cuentaId': ?cuentaId,
       },
     );
     return Detectado.deJson(datos);
+  }
+
+  /// Los gastos del mes del movimiento con algo por pagar, los del mismo valor primero.
+  Future<List<PorPagar>> porPagar(String id) async {
+    final datos = await _api.obtener<List<dynamic>>(
+      '/api/detectados/$id/por-pagar',
+    );
+    return datos
+        .map((e) => PorPagar.deJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   /// Con [siempre], lo siguiente de esa misma contraparte se descarta solo.
