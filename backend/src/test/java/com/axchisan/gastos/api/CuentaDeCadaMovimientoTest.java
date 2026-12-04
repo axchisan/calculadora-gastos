@@ -270,6 +270,31 @@ class CuentaDeCadaMovimientoTest {
         }
 
         @Test
+        void pagar_una_deuda_por_mas_de_su_saldo_la_salda() throws Exception {
+            String deuda = id(enviar(post("/api/deudas"), """
+                    {"acreedor":"Préstamo rápido","tipo":"PRESTAMO_BANCARIO",
+                     "montoOriginal":180000,"fechaInicio":"2026-08-01"}
+                    """));
+            JsonNode d = aviso("Bancolombia: Pagaste $200,000.00 a PRESTAMOS SAS desde tu "
+                    + "producto *1111 el 10/08/2026 11:03:27.");
+            aceptar(d, "{\"destino\":\"ABONO\",\"deudaId\":\"" + deuda + "\"}");
+
+            JsonNode lista = json.readTree(mvc.perform(auth(get("/api/deudas")))
+                    .andReturn().getResponse().getContentAsString());
+            JsonNode prestamo = null;
+            for (JsonNode x : lista) {
+                if (x.get("id").asText().equals(deuda)) {
+                    prestamo = x;
+                }
+            }
+            assertThat(prestamo).isNotNull();
+            assertThat(prestamo.get("saldo").decimalValue()).isEqualByComparingTo("0");
+            assertThat(prestamo.get("montoOriginal").decimalValue())
+                    .isEqualByComparingTo("200000");
+            assertThat(saldo(banco)).isEqualByComparingTo("300000");
+        }
+
+        @Test
         void un_retiro_se_propone_como_traslado_al_efectivo() throws Exception {
             JsonNode d = aviso("Bancolombia: Retiraste $100.000,00 en CAJERO_CENTRO de tu "
                     + "T.Deb **4321 el 13/08/2026 a las 10:00. Si tienes dudas, llamanos.");

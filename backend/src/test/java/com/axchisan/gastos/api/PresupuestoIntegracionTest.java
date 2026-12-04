@@ -345,14 +345,19 @@ class PresupuestoIntegracionTest {
         }
 
         @Test
-        void rechazaAbonarMasDelSaldo() throws Exception {
+        void abonarMasDelSaldoSubeLaDeudaYLaSalda() throws Exception {
+            // Lo que se pagó de más eran costos que no figuraban (intereses, firma, aval).
             String deudaId = crearDeuda("Papá", "FAMILIAR", 300000);
 
             mvc.perform(auth(post("/api/deudas/" + deudaId + "/abonos"))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"monto":400000}"""))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isCreated());
+            mvc.perform(auth(get("/api/deudas/" + deudaId)))
+                    .andExpect(jsonPath("$.saldo").value(0))
+                    .andExpect(jsonPath("$.montoOriginal").value(400000))
+                    .andExpect(jsonPath("$.activa").value(false));
         }
 
         @Test

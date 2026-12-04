@@ -105,16 +105,17 @@ public class Deuda {
      * Descuenta un abono del saldo.
      *
      * <p>Al llegar a cero, la deuda se marca como inactiva y deja de contar en el total adeudado.
-     *
-     * @throws IllegalArgumentException si el abono supera el saldo
+     * Si se pagó más de lo que figuraba, la deuda era mayor (intereses, firma electrónica, aval
+     * que se sumaron al final): sube a lo pagado y queda saldada, porque lo que salió es lo que
+     * de verdad costó.
      */
     public void abonar(BigDecimal importe) {
         if (importe == null || importe.signum() <= 0) {
             throw new IllegalArgumentException("El abono debe ser mayor que cero");
         }
         if (importe.compareTo(saldo) > 0) {
-            throw new IllegalArgumentException(
-                    "El abono supera el saldo de la deuda, que es " + saldo);
+            this.montoOriginal = this.montoOriginal.add(importe.subtract(saldo));
+            this.saldo = importe;
         }
         this.saldo = this.saldo.subtract(importe);
         if (this.saldo.signum() == 0) {
