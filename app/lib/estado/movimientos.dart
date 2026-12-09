@@ -21,6 +21,9 @@ final movimientosProvider = FutureProvider<MovimientosDelMes>((ref) async {
   ref.alActualizarse([
     '/api/meses/$mesId',
     '/api/traslados',
+    // Las cuotas pagadas y los abonos salen en la lista.
+    '/api/creditos',
+    '/api/deudas',
   ], ref.invalidateSelf);
   final cambios = ref
       .read(clienteApiProvider)

@@ -135,4 +135,28 @@ void main() {
     expect(d.movimientos[2].categoriaGasto, CategoriaGasto.mascota);
     expect(d.porPagar.single.categoria, CategoriaGasto.servicios);
   });
+
+  test('una cuota de crédito por pagar se distingue de un gasto', () {
+    final cuota = PorPagar.deJson({
+      'id': 'q1',
+      'nombre': 'Cuota 1 · Banco Dos',
+      'categoria': 'DEUDA',
+      'monto': 30000,
+      'pendiente': 30000,
+      'vence': '2026-08-16',
+      'fijo': false,
+      'tipo': 'CUOTA',
+    });
+    final gasto = PorPagar.deJson({
+      'id': 'g1',
+      'nombre': 'Internet',
+      'categoria': 'SERVICIOS',
+      'monto': 50000,
+      'pendiente': 50000,
+      'tipo': 'GASTO',
+    });
+    expect(cuota.esCuota, isTrue);
+    expect(cuota.categoria, CategoriaGasto.deuda);
+    expect(gasto.esCuota, isFalse);
+  });
 }

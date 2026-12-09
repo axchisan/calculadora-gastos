@@ -22,12 +22,14 @@ public class ServicioCreditos {
     private final CreditoRepository creditos;
     private final CuotaCreditoRepository cuotas;
     private final UsuarioRepository usuarios;
+    private final ServicioCuentas cuentas;
 
     public ServicioCreditos(CreditoRepository creditos, CuotaCreditoRepository cuotas,
-                            UsuarioRepository usuarios) {
+                            UsuarioRepository usuarios, ServicioCuentas cuentas) {
         this.creditos = creditos;
         this.cuotas = cuotas;
         this.usuarios = usuarios;
+        this.cuentas = cuentas;
     }
 
     @Transactional(readOnly = true)
@@ -68,11 +70,19 @@ public class ServicioCreditos {
     @Transactional
     public CuotaCredito marcarCuota(UUID usuarioId, UUID cuotaId, boolean pagada,
                                     LocalDate fecha, BigDecimal monto) {
+        return marcarCuota(usuarioId, cuotaId, pagada, fecha, monto, null);
+    }
+
+    /** Con {@code cuentaId}, la cuota se pagó desde esa cuenta; sin ella, desde la principal. */
+    @Transactional
+    public CuotaCredito marcarCuota(UUID usuarioId, UUID cuotaId, boolean pagada,
+                                    LocalDate fecha, BigDecimal monto, UUID cuentaId) {
         CuotaCredito cuota = cuotas.buscarDelUsuario(usuarioId, cuotaId)
                 .orElseThrow(() -> new RecursoNoEncontrado("la cuota", cuotaId));
 
         if (pagada) {
             cuota.marcarPagada(fecha, monto);
+            cuota.setCuentaId(cuentas.validar(usuarioId, cuentaId));
         } else {
             cuota.marcarPendiente();
         }

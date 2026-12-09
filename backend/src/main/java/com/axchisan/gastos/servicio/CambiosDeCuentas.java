@@ -22,9 +22,10 @@ import java.util.UUID;
  * ingresos recibidos, pagos de sueldo, abonos y cobros de deudas, cuotas de crédito y
  * movimientos de ahorro; y además los traslados entre cuentas, que no cambian el total pero sí
  * dónde está la plata. Lo que dice su cuenta (ingresos, compras y pagos de gastos apuntados desde
- * la v2.5) mueve esa cuenta. Lo que no la dice sigue la regla de antes: las compras en efectivo
- * bajan la cuenta de efectivo y todo lo demás va a la cuenta principal (el primer banco). Al
- * anotar el saldo real todo vuelve a cuadrar.
+ * la v2.5; cuotas de crédito y abonos a deudas desde la v2.6) mueve esa cuenta. Lo que no la
+ * dice sigue la regla de antes: las compras en efectivo bajan la cuenta de efectivo y todo lo
+ * demás va a la cuenta principal (el primer banco). Al anotar el saldo real todo vuelve a
+ * cuadrar.
  *
  * <p>«Después» es estrictamente posterior al momento en que se anotó el saldo: lo apuntado en la
  * misma sincronización ya estaba incluido en la cifra del banco. Para lo que solo tiene fecha
@@ -62,10 +63,11 @@ public class CambiosDeCuentas {
                   AND (e.fecha_pago > :d OR (e.fecha_pago = :d AND e.updated_at > :ts)))
             - (SELECT coalesce(sum(coalesce(q.monto_pagado, q.valor_cuota)), 0)
                  FROM credit_installments q JOIN credits c ON c.id = q.credit_id
-                WHERE c.user_id = :u AND q.pagada AND q.fecha_pago > :d)
+                WHERE c.user_id = :u AND q.pagada AND q.cuenta_id IS NULL
+                  AND q.fecha_pago > :d)
             + (SELECT coalesce(sum(CASE WHEN d.a_favor THEN a.monto ELSE -a.monto END), 0)
                  FROM debt_payments a JOIN debts d ON d.id = a.debt_id
-                WHERE d.user_id = :u AND a.created_at > :ts)
+                WHERE d.user_id = :u AND a.cuenta_id IS NULL AND a.created_at > :ts)
             + (SELECT coalesce(sum(CASE WHEN sm.tipo = 'APORTE' THEN -sm.monto
                                         ELSE sm.monto END), 0)
                  FROM savings_movements sm JOIN savings_goals g ON g.id = sm.savings_goal_id
@@ -87,6 +89,12 @@ public class CambiosDeCuentas {
             - (SELECT coalesce(sum(e.monto_pagado), 0) FROM expenses e
                 WHERE e.cuenta_id = :c AND e.monto_pagado > 0 AND e.fecha_pago IS NOT NULL
                   AND (e.fecha_pago > :d OR (e.fecha_pago = :d AND e.updated_at > :ts)))
+            - (SELECT coalesce(sum(coalesce(q.monto_pagado, q.valor_cuota)), 0)
+                 FROM credit_installments q
+                WHERE q.cuenta_id = :c AND q.pagada AND q.fecha_pago > :d)
+            + (SELECT coalesce(sum(CASE WHEN d.a_favor THEN a.monto ELSE -a.monto END), 0)
+                 FROM debt_payments a JOIN debts d ON d.id = a.debt_id
+                WHERE a.cuenta_id = :c AND a.created_at > :ts)
             + (SELECT coalesce(sum(t.monto), 0) FROM transfers t
                 WHERE t.destino_id = :c
                   AND (t.fecha > :d OR (t.fecha = :d AND t.created_at > :ts)))

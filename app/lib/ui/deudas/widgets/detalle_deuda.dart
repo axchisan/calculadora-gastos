@@ -6,11 +6,14 @@ import '../../../core/formato.dart';
 import '../../../core/tema.dart';
 import '../../../datos/cliente_api.dart';
 import '../../../datos/repositorio_deudas.dart';
+import '../../../dominio/cuentas_y_sueldo.dart';
 import '../../../dominio/modelos.dart';
+import '../../../estado/cuentas.dart';
 import '../../../estado/deudas.dart';
 import '../../../estado/mes.dart';
 import 'formulario_deuda.dart';
 import '../../comun/deshacer.dart';
+import '../../comun/selector_cuenta.dart';
 
 /// Detalle de una deuda con su historial de abonos.
 class DetalleDeuda extends ConsumerStatefulWidget {
@@ -206,8 +209,10 @@ class _DetalleDeudaState extends ConsumerState<DetalleDeuda> {
   Future<void> _abonar(BuildContext context) async {
     final campo = TextEditingController();
     var imputarAlMes = true;
+    final cuentas = ref.read(cuentasActivasProvider);
+    var cuenta = cuentaPrincipal(cuentas);
 
-    final resultado = await showDialog<(double, bool)>(
+    final resultado = await showDialog<(double, bool, Cuenta?)>(
       context: context,
       builder: (contexto) => StatefulBuilder(
         builder: (contexto, setEstado) => AlertDialog(
@@ -233,6 +238,27 @@ class _DetalleDeudaState extends ConsumerState<DetalleDeuda> {
                       : 'Debes ${Formato.dinero(widget.deuda.saldo)}',
                 ),
               ),
+              // La tarjeta de una billetera se paga desde la billetera; un préstamo, a veces
+              // desde otro banco. Sin elegir, sale de la cuenta principal.
+              if (cuentas.length > 1) ...[
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    widget.deuda.aFavor
+                        ? '¿A qué cuenta entró?'
+                        : '¿De qué cuenta salió?',
+                    style: Theme.of(contexto).textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SelectorCuenta(
+                  cuentas: cuentas,
+                  elegida: cuenta?.id,
+                  envolver: true,
+                  alElegir: (c) => setEstado(() => cuenta = c),
+                ),
+              ],
               const SizedBox(height: 10),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -259,7 +285,7 @@ class _DetalleDeudaState extends ConsumerState<DetalleDeuda> {
               onPressed: () {
                 final valor = Dinero.interpretar(campo.text);
                 if (valor != null) {
-                  Navigator.pop(contexto, (valor, imputarAlMes));
+                  Navigator.pop(contexto, (valor, imputarAlMes, cuenta));
                 }
               },
               child: const Text('Abonar'),
@@ -279,6 +305,7 @@ class _DetalleDeudaState extends ConsumerState<DetalleDeuda> {
             widget.deuda.id,
             monto: resultado.$1,
             mesId: resultado.$2 ? mesId : null,
+            cuentaId: resultado.$3?.id,
           );
       if (context.mounted) Navigator.pop(context);
     });

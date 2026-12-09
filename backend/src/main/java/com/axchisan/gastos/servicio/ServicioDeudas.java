@@ -32,15 +32,18 @@ public class ServicioDeudas {
     private final UsuarioRepository usuarios;
     private final MesPresupuestalRepository meses;
     private final com.axchisan.gastos.repositorio.CuotaProgramadaRepository programadas;
+    private final ServicioCuentas cuentas;
 
     public ServicioDeudas(DeudaRepository deudas, AbonoDeudaRepository abonos,
                           UsuarioRepository usuarios, MesPresupuestalRepository meses,
-                          com.axchisan.gastos.repositorio.CuotaProgramadaRepository programadas) {
+                          com.axchisan.gastos.repositorio.CuotaProgramadaRepository programadas,
+                          ServicioCuentas cuentas) {
         this.deudas = deudas;
         this.abonos = abonos;
         this.usuarios = usuarios;
         this.meses = meses;
         this.programadas = programadas;
+        this.cuentas = cuentas;
     }
 
     @Transactional(readOnly = true)
@@ -144,6 +147,17 @@ public class ServicioDeudas {
     @Transactional
     public AbonoDeuda registrarAbono(UUID usuarioId, UUID deudaId, BigDecimal monto,
                                      LocalDate fecha, UUID mesId, String nota) {
+        return registrarAbono(usuarioId, deudaId, monto, fecha, mesId, nota, null);
+    }
+
+    /**
+     * Como el anterior, diciendo de qué cuenta salió el pago (o a cuál entró el cobro). Sin
+     * cuenta, se toma la principal.
+     */
+    @Transactional
+    public AbonoDeuda registrarAbono(UUID usuarioId, UUID deudaId, BigDecimal monto,
+                                     LocalDate fecha, UUID mesId, String nota, UUID cuentaId) {
+        UUID cuenta = cuentas.validar(usuarioId, cuentaId);
         Deuda deuda = buscar(usuarioId, deudaId);
         MesPresupuestal mes = mesId == null ? null
                 : meses.buscarDelUsuario(usuarioId, mesId)
@@ -156,6 +170,7 @@ public class ServicioDeudas {
         AbonoDeuda abono = new AbonoDeuda(deuda, mes, monto,
                 fecha == null ? LocalDate.now() : fecha);
         abono.setNota(nota);
+        abono.setCuentaId(cuenta);
         return abonos.save(abono);
     }
 

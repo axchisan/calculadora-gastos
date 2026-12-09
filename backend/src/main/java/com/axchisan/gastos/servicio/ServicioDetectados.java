@@ -450,7 +450,7 @@ public class ServicioDetectados {
                             : "Un abono a una deuda tiene que ser plata que sale");
                 }
                 creado = deudas.registrarAbono(usuarioId, deuda.getId(), d.getMonto(),
-                        d.getFecha(), mesId, null).getId();
+                        d.getFecha(), mesId, null, banco).getId();
                 tipo = "ABONO";
                 categoriaRegla = null;
                 descripcion = (deuda.isAFavor() ? "Cobro a " : "Abono a ")

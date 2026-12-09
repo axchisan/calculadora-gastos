@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -362,6 +363,104 @@ class CuentaDeCadaMovimientoTest {
     }
 
     // --- ayudantes ---
+
+    @Nested
+    @DisplayName("Cuotas de crédito y abonos a deudas")
+    class CuotasYAbonos {
+
+        private String credito() throws Exception {
+            return id(enviar(post("/api/creditos"), """
+                    {"entidad":"Banco Dos","montoOriginal":200000,"tasaEa":30.0,"plazoCuotas":2,
+                     "cuotas":[
+                       {"numero":1,"fecha":"2026-08-16","saldoCapital":200000,"capital":100000,
+                        "interes":4000,"valorCuota":104000},
+                       {"numero":2,"fecha":"2026-09-16","saldoCapital":100000,"capital":100000,
+                        "interes":2000,"valorCuota":102000}]}
+                    """));
+        }
+
+        private String primeraCuota(String creditoId) throws Exception {
+            return json.readTree(mvc.perform(auth(get("/api/creditos/" + creditoId + "/cuotas")))
+                    .andReturn().getResponse().getContentAsString()).get(0).get("id").asText();
+        }
+
+        private JsonNode porPagar() throws Exception {
+            return json.readTree(mvc.perform(auth(get("/api/meses/" + agosto + "/movimientos")))
+                    .andReturn().getResponse().getContentAsString()).get("porPagar");
+        }
+
+        @Test
+        void la_cuota_del_mes_esta_por_pagar_y_se_paga_desde_otra_cuenta() throws Exception {
+            String otroBanco = cuenta("Banco Dos", "BANCO", 1000);
+            String cuota = primeraCuota(credito());
+
+            JsonNode pendientes = porPagar();
+            assertThat(pendientes).hasSize(1);
+            assertThat(pendientes.get(0).get("tipo").asText()).isEqualTo("CUOTA");
+            assertThat(pendientes.get(0).get("id").asText()).isEqualTo(cuota);
+            assertThat(pendientes.get(0).get("vence").asText()).isEqualTo("2026-08-16");
+
+            enviar(post("/api/traslados"), """
+                    {"origenId":"%s","destinoId":"%s","monto":103000,"fecha":"2026-08-15"}
+                    """.formatted(banco, otroBanco));
+            JsonNode pagada = json.readTree(enviar(put("/api/creditos/cuotas/" + cuota), """
+                    {"pagada":true,"fecha":"2026-08-15","cuentaId":"%s"}
+                    """.formatted(otroBanco)).getResponse().getContentAsString());
+            assertThat(pagada.get("cuentaId").asText()).isEqualTo(otroBanco);
+
+            assertThat(saldo(otroBanco)).isEqualByComparingTo("0");
+            assertThat(saldo(banco)).isEqualByComparingTo("397000");
+            assertThat(porPagar()).isEmpty();
+            assertThat(movimiento("Cuota 1 · Banco Dos").get("detalle").asText())
+                    .endsWith("· Banco Dos");
+        }
+
+        @Test
+        void sin_cuenta_la_cuota_sale_del_principal_y_al_desmarcarla_vuelve() throws Exception {
+            String cuota = primeraCuota(credito());
+            enviar(put("/api/creditos/cuotas/" + cuota), """
+                    {"pagada":true,"fecha":"2026-08-16","cuentaId":"%s"}
+                    """.formatted(efectivo));
+            assertThat(saldo(efectivo)).isEqualByComparingTo("-84000");
+
+            enviar(put("/api/creditos/cuotas/" + cuota), "{\"pagada\":false}");
+            assertThat(saldo(efectivo)).isEqualByComparingTo("20000");
+
+            enviar(put("/api/creditos/cuotas/" + cuota),
+                    "{\"pagada\":true,\"fecha\":\"2026-08-16\"}");
+            assertThat(saldo(banco)).isEqualByComparingTo("396000");
+            assertThat(saldo(efectivo)).isEqualByComparingTo("20000");
+        }
+
+        @Test
+        void un_abono_desde_la_billetera_baja_la_billetera() throws Exception {
+            String deuda = id(enviar(post("/api/deudas"), """
+                    {"acreedor":"Tarjeta de la billetera","tipo":"TARJETA_CREDITO",
+                     "montoOriginal":90000,"fechaInicio":"2026-08-01"}
+                    """));
+            JsonNode abono = json.readTree(enviar(post("/api/deudas/" + deuda + "/abonos"), """
+                    {"monto":30000,"fecha":"2026-08-12","mesId":"%s","cuentaId":"%s"}
+                    """.formatted(agosto, billetera)).getResponse().getContentAsString());
+            assertThat(abono.get("cuentaId").asText()).isEqualTo(billetera);
+            assertThat(saldo(billetera)).isEqualByComparingTo("-30000");
+            assertThat(saldo(banco)).isEqualByComparingTo("500000");
+            assertThat(movimiento("Pago a Tarjeta de la billetera").get("detalle").asText())
+                    .isEqualTo("Nequi");
+        }
+
+        @Test
+        void un_cobro_entra_a_la_cuenta_elegida() throws Exception {
+            String deuda = id(enviar(post("/api/deudas"), """
+                    {"acreedor":"Primo","tipo":"FAMILIAR","aFavor":true,
+                     "montoOriginal":40000,"fechaInicio":"2026-08-01"}
+                    """));
+            enviar(post("/api/deudas/" + deuda + "/abonos"), """
+                    {"monto":40000,"fecha":"2026-08-12","mesId":"%s","cuentaId":"%s"}
+                    """.formatted(agosto, efectivo));
+            assertThat(saldo(efectivo)).isEqualByComparingTo("60000");
+            assertThat(saldo(banco)).isEqualByComparingTo("500000");
+        }
+    }
 
     private JsonNode aviso(String texto) throws Exception {
         MvcResult r = enviar(post("/api/detectados/avisos"),

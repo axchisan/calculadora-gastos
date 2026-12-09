@@ -65,14 +65,14 @@ public final class DtosCredito {
                            BigDecimal mora, BigDecimal mipyme, BigDecimal seguro,
                            BigDecimal otros, BigDecimal cargos, BigDecimal valorCuota,
                            boolean pagada, LocalDate fechaPago, BigDecimal montoPagado,
-                           String periodo) {
+                           String periodo, UUID cuentaId) {
 
         public static CuotaDto de(CuotaCredito q) {
             return new CuotaDto(q.getId(), q.getNumero(), q.getFecha(), q.getDias(),
                     q.getSaldoCapital(), q.getCapital(), q.getInteres(), q.getMora(),
                     q.getMipyme(), q.getSeguro(), q.getOtros(), q.cargos(), q.getValorCuota(),
                     q.isPagada(), q.getFechaPago(), q.getMontoPagado(),
-                    q.periodo().toString());
+                    q.periodo().toString(), q.getCuentaId());
         }
     }
 
@@ -122,7 +122,8 @@ public final class DtosCredito {
     public record MarcarCuotaRequest(
             @NotNull(message = "Hay que indicar si la cuota queda pagada") Boolean pagada,
             LocalDate fecha,
-            @PositiveOrZero BigDecimal monto) {
+            @PositiveOrZero BigDecimal monto,
+            UUID cuentaId) {
     }
 
     /**

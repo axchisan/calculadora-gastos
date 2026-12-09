@@ -28,14 +28,21 @@ class RepositorioCreditos {
         .toList();
   }
 
+  /// Sin [cuentaId], la cuota sale de la cuenta principal.
   Future<void> marcarCuota(
     String cuotaId, {
     required bool pagada,
     DateTime? fecha,
     double? monto,
+    String? cuentaId,
   }) => _api.reemplazar<Map<String, dynamic>>(
     '/api/creditos/cuotas/$cuotaId',
-    cuerpo: {'pagada': pagada, 'fecha': ?_fecha(fecha), 'monto': ?monto},
+    cuerpo: {
+      'pagada': pagada,
+      'fecha': ?_fecha(fecha),
+      'monto': ?monto,
+      'cuentaId': ?cuentaId,
+    },
   );
 
   /// Qué pasaría si se abonara de más a capital.

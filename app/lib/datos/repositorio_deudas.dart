@@ -135,6 +135,7 @@ class RepositorioDeudas {
     DateTime? fecha,
     String? mesId,
     String? nota,
+    String? cuentaId,
   }) async {
     final datos = await _api.publicar<Map<String, dynamic>>(
       '/api/deudas/$deudaId/abonos',
@@ -143,6 +144,7 @@ class RepositorioDeudas {
         'fecha': ?_fecha(fecha),
         'mesId': ?mesId,
         'nota': ?nota,
+        'cuentaId': ?cuentaId,
       },
     );
     return AbonoDeuda.deJson(datos);

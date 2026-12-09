@@ -192,6 +192,9 @@ las notificaciones de pago del teléfono.
 | `monto` | numeric(14,2) | |
 | `fecha` | date | |
 | `nota` | text | |
+| `cuenta_id` | UUID | FK nullable (V20): de qué cuenta salió o a cuál entró; sin ella, la principal |
+
+Las cuotas de crédito (`credit_installments`) llevan también `cuenta_id` desde la V20.
 
 ### `savings_goals` — metas de ahorro y distribución
 

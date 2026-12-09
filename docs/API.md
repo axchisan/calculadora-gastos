@@ -302,13 +302,20 @@ lleva `tipo` (`TRABAJO`, `FAMILIA`, `PRESTAMO`, `INTERESES`, `SALDO`, `OTRO`; po
 reciente al más antiguo, y lo que falta pagar. Usa las mismas reglas que el resumen: la suma
 de los movimientos con `cuenta: true` es exactamente `disponibleHoy`.
 
+`porPagar` trae los gastos con algo pendiente (`tipo: GASTO`) y, si el mes está abierto, las
+cuotas de crédito que vencen en su mes calendario sin pagar (`tipo: CUOTA`, `id` de la cuota).
+Una cuota se paga con `PUT /api/creditos/cuotas/{id}` (`pagada`, `fecha`, `monto` y `cuentaId`,
+todos opcionales salvo `pagada`).
+
 ```json
 {
   "mesId": "…", "periodo": "2026-08", "cerrado": false,
   "entro": 1050000, "salio": 595000, "queda": 455000,
   "porPagar": [
     { "id": "…", "nombre": "Internet", "categoria": "SERVICIOS", "monto": 70000,
-      "pendiente": 70000, "vence": "2026-08-15", "fijo": true }
+      "pendiente": 70000, "vence": "2026-08-15", "fijo": true, "tipo": "GASTO" },
+    { "id": "…", "nombre": "Cuota 1 · Banco Dos", "categoria": "DEUDA", "monto": 30000,
+      "pendiente": 30000, "vence": "2026-08-16", "fijo": false, "tipo": "CUOTA" }
   ],
   "movimientos": [
     { "tipo": "COMPRA", "id": "…", "fecha": "2026-08-08", "titulo": "Zapatos",
@@ -457,7 +464,7 @@ Se salda entero, no compra por compra: el banco tampoco cobra por partes.
 | `GET` | `/api/deudas?periodo=2026-08` | Solo las que tenían que ver con ese mes |
 | `POST` | `/api/deudas` | Registra una deuda |
 | `GET` · `PATCH` · `DELETE` | `/api/deudas/{id}` | Consulta, modifica o elimina |
-| `GET` · `POST` | `/api/deudas/{id}/abonos` | Historial y registro de abonos |
+| `GET` · `POST` | `/api/deudas/{id}/abonos` | Historial y registro de abonos (`monto`, `fecha`, `mesId`, `nota`, `cuentaId`) |
 | `DELETE` | `/api/deudas/abonos/{id}` | Elimina un abono y devuelve el saldo |
 
 Al abonar, el saldo baja; al llegar a cero la deuda se marca inactiva y deja de contar en
@@ -552,8 +559,9 @@ los movimientos.
 
 Cada cuenta parte de la cifra que mostraba el banco cuando se anotó (`saldoAnotado`, el día
 `saldoAl`, en el instante `anotadoEn`) y sigue a lo que se apunta después (`cambio`): `saldo` es
-lo que debería haber hoy. Los ingresos, las compras y los pagos de gastos pueden decir su cuenta
-(`cuentaId` al crearlos, al pagar o al abonar) y entonces mueven esa. Lo que no la dice sigue la
+lo que debería haber hoy. Los ingresos, las compras, los pagos de gastos, las cuotas de crédito y
+los abonos a deudas pueden decir su cuenta (`cuentaId` al crearlos, al pagar o al abonar) y
+entonces mueven esa. Lo que no la dice sigue la
 regla de antes: las compras en efectivo mueven la cuenta de efectivo; las compras con débito, los
 gastos pagados, los ingresos recibidos (salvo el saldo con que abre el mes), los pagos de sueldo,
 los abonos y cobros, las cuotas y los movimientos de ahorro mueven la cuenta principal (el primer

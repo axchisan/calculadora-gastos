@@ -10,6 +10,7 @@ import '../../dominio/cuentas_y_sueldo.dart';
 import '../../dominio/modelos.dart';
 import '../../dominio/movimientos.dart';
 import '../../estado/compras.dart';
+import '../../estado/creditos.dart';
 import '../../estado/cuentas.dart';
 import '../../estado/detectados.dart';
 import '../../estado/mes.dart';
@@ -354,7 +355,7 @@ class _FilaPorPagar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final partes = [
-      pago.categoria.etiqueta,
+      pago.esCuota ? 'Crédito' : pago.categoria.etiqueta,
       if (pago.vence != null)
         'vence el ${pago.vence!.day} ${_mesCorto(pago.vence!)}',
       if (pago.vence == null && pago.fijo) 'gasto fijo',
@@ -395,16 +396,25 @@ class _FilaPorPagar extends ConsumerWidget {
   }) async {
     final mensajero = ScaffoldMessenger.of(context);
     final gasto = _gasto(ref);
+    final pagado = pago.esCuota ? 'pagada' : 'pagado';
     try {
-      await ref
-          .read(repositorioMesesProvider)
-          .marcarPagado(pago.id, actual: gasto, mesId: mesId, cuenta: cuenta);
+      if (pago.esCuota) {
+        await ref.read(marcarCuotaProvider)(
+          pago.id,
+          pagada: true,
+          cuentaId: cuenta?.id,
+        );
+      } else {
+        await ref
+            .read(repositorioMesesProvider)
+            .marcarPagado(pago.id, actual: gasto, mesId: mesId, cuenta: cuenta);
+      }
       mensajero.showSnackBar(
         SnackBar(
           content: Text(
             cuenta == null
-                ? '${pago.nombre} quedó pagado'
-                : '${pago.nombre} quedó pagado desde ${cuenta.nombre}',
+                ? '${pago.nombre} quedó $pagado'
+                : '${pago.nombre} quedó $pagado desde ${cuenta.nombre}',
           ),
         ),
       );
@@ -444,16 +454,19 @@ class _FilaPorPagar extends ConsumerWidget {
                 titulo: 'Pagar desde ${c.nombre}',
                 alTocar: () => Navigator.pop(ctx, 'cuenta:${c.id}'),
               ),
-          Fila(
-            inicio: const IconoCaja(Iconos.editar),
-            titulo: 'Editar',
-            alTocar: () => Navigator.pop(ctx, 'editar'),
-          ),
-          Fila(
-            inicio: const IconoCaja(Iconos.borrar),
-            titulo: 'Eliminar del mes',
-            alTocar: () => Navigator.pop(ctx, 'eliminar'),
-          ),
+          // La cuota se cambia en su crédito, no aquí.
+          if (!pago.esCuota) ...[
+            Fila(
+              inicio: const IconoCaja(Iconos.editar),
+              titulo: 'Editar',
+              alTocar: () => Navigator.pop(ctx, 'editar'),
+            ),
+            Fila(
+              inicio: const IconoCaja(Iconos.borrar),
+              titulo: 'Eliminar del mes',
+              alTocar: () => Navigator.pop(ctx, 'eliminar'),
+            ),
+          ],
         ],
       ),
     );

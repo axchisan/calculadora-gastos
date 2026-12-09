@@ -115,9 +115,17 @@ public class ServicioMovimientos {
         }
     }
 
-    /** Un gasto del mes con algo por pagar. */
+    /**
+     * Algo del mes que falta pagar: un gasto ({@code GASTO}) o la cuota de un crédito
+     * ({@code CUOTA}), que se pagan por caminos distintos.
+     */
     public record PorPagar(UUID id, String nombre, String categoria, BigDecimal monto,
-                           BigDecimal pendiente, LocalDate vence, boolean fijo) {
+                           BigDecimal pendiente, LocalDate vence, boolean fijo, String tipo) {
+
+        public PorPagar(UUID id, String nombre, String categoria, BigDecimal monto,
+                        BigDecimal pendiente, LocalDate vence, boolean fijo) {
+            this(id, nombre, categoria, monto, pendiente, vence, fijo, "GASTO");
+        }
     }
 
     /**
@@ -150,8 +158,11 @@ public class ServicioMovimientos {
         lista.addAll(gastosPagados(mes, inicio, porPagar, nombres));
         lista.addAll(comprasDelMes(mesId, nombres));
         lista.addAll(trasladosEntre(usuarioId, inicio, inicio.plusMonths(1).minusDays(1)));
-        lista.addAll(abonosDelMes(mesId));
-        lista.addAll(cuotasPagadas(usuarioId, periodo));
+        lista.addAll(abonosDelMes(mesId, nombres));
+        lista.addAll(cuotasPagadas(usuarioId, periodo, nombres));
+        if (!mes.isCerrado()) {
+            porPagar.addAll(cuotasPorPagar(usuarioId, periodo));
+        }
         lista.addAll(movimientosDeAhorro(mesId));
         lista.addAll(tarjetasPagadas(usuarioId, periodo));
 
@@ -275,22 +286,25 @@ public class ServicioMovimientos {
                 .toList();
     }
 
-    private List<Movimiento> abonosDelMes(UUID mesId) {
+    private List<Movimiento> abonosDelMes(UUID mesId, Map<UUID, String> nombres) {
         return abonos.listarDelMes(mesId).stream()
                 .map((AbonoDeuda a) -> a.getDeuda().isAFavor()
                         // Un cobro de lo que le deben: dinero que entra.
                         ? new Movimiento(TipoMovimiento.ABONO, a.getId(), a.getFecha(),
                                 a.getDeuda().getAcreedor() + " te pagó", "COBRO", a.getMonto(),
-                                true, null, "Te debía", a.getNota(), a.getCreatedAt())
+                                true, null, nombreDe(a.getCuentaId(), nombres, "Te debía"),
+                                a.getNota(), a.getCreatedAt(), a.getCuentaId())
                         : new Movimiento(TipoMovimiento.ABONO, a.getId(), a.getFecha(),
                                 "Pago a " + a.getDeuda().getAcreedor(), "DEUDA",
-                                a.getMonto().negate(), true, null, null, a.getNota(),
-                                a.getCreatedAt()))
+                                a.getMonto().negate(), true, null,
+                                nombreDe(a.getCuentaId(), nombres, null), a.getNota(),
+                                a.getCreatedAt(), a.getCuentaId()))
                 .toList();
     }
 
     /** Como en el resumen, las cuotas se cruzan con el mes calendario, no el presupuestal. */
-    private List<Movimiento> cuotasPagadas(UUID usuarioId, YearMonth periodo) {
+    private List<Movimiento> cuotasPagadas(UUID usuarioId, YearMonth periodo,
+                                           Map<UUID, String> nombres) {
         return cuotas.pagadasEntre(usuarioId, periodo.atDay(1), periodo.atEndOfMonth()).stream()
                 .map((CuotaCredito q) -> new Movimiento(TipoMovimiento.CUOTA, q.getId(),
                         q.getFechaPago() != null ? q.getFechaPago() : q.getFecha(),
@@ -298,8 +312,24 @@ public class ServicioMovimientos {
                         (q.getMontoPagado() != null ? q.getMontoPagado() : q.getValorCuota())
                                 .negate(),
                         true, null, "Crédito · cuota " + q.getNumero() + " de "
-                                + q.getCredito().getPlazoCuotas(),
-                        null, null))
+                                + q.getCredito().getPlazoCuotas()
+                                + (q.getCuentaId() == null ? ""
+                                        : " · " + nombreDe(q.getCuentaId(), nombres, "")),
+                        null, null, q.getCuentaId()))
+                .toList();
+    }
+
+    /**
+     * Las cuotas de crédito que vencen en el mes (calendario, como en el resumen) y siguen sin
+     * pagar. Van con los gastos por pagar para que se paguen desde el mismo sitio, eligiendo la
+     * cuenta: un crédito se suele pagar desde la cuenta del mismo banco.
+     */
+    private List<PorPagar> cuotasPorPagar(UUID usuarioId, YearMonth periodo) {
+        return cuotas.pendientesHasta(usuarioId, periodo.atEndOfMonth()).stream()
+                .filter(q -> !q.getFecha().isBefore(periodo.atDay(1)))
+                .map(q -> new PorPagar(q.getId(),
+                        "Cuota " + q.getNumero() + " · " + q.getCredito().getEntidad(), "DEUDA",
+                        q.getValorCuota(), q.getValorCuota(), q.getFecha(), false, "CUOTA"))
                 .toList();
     }
 

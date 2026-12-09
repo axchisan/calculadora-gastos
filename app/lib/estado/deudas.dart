@@ -138,8 +138,15 @@ class ControladorDeudas extends StateNotifier<AsyncValue<DatosDeudas>> {
     required double monto,
     String? mesId,
     String? nota,
+    String? cuentaId,
   }) async {
-    await _repositorio.abonar(deudaId, monto: monto, mesId: mesId, nota: nota);
+    await _repositorio.abonar(
+      deudaId,
+      monto: monto,
+      mesId: mesId,
+      nota: nota,
+      cuentaId: cuentaId,
+    );
     await refrescar();
     _alCambiar();
   }

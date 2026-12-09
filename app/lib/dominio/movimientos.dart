@@ -116,7 +116,7 @@ class Movimiento {
   );
 }
 
-/// Un gasto del mes con algo por pagar.
+/// Algo del mes con algo por pagar: un gasto o la cuota de un crédito.
 class PorPagar {
   const PorPagar({
     required this.id,
@@ -127,6 +127,7 @@ class PorPagar {
     this.vence,
     this.fijo = false,
     this.enCola = false,
+    this.esCuota = false,
   });
 
   final String id;
@@ -140,6 +141,9 @@ class PorPagar {
   /// Apuntado sin conexión y aún no enviado.
   final bool enCola;
 
+  /// La cuota de un crédito: se paga marcando la cuota, no como un gasto.
+  final bool esCuota;
+
   static PorPagar deJson(Map<String, dynamic> j) => PorPagar(
     id: j['id'] as String,
     nombre: j['nombre'] as String,
@@ -149,6 +153,7 @@ class PorPagar {
     vence: j['vence'] == null ? null : DateTime.parse(j['vence'] as String),
     fijo: j['fijo'] as bool? ?? false,
     enCola: j['_pendiente'] == true,
+    esCuota: j['tipo'] == 'CUOTA',
   );
 }
 

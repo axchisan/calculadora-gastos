@@ -76,6 +76,10 @@ public class CuotaCredito {
     @Column(name = "monto_pagado")
     private BigDecimal montoPagado;
 
+    /** La cuenta de la que salió el pago; sin ella, la cuenta principal. */
+    @Column(name = "cuenta_id")
+    private UUID cuentaId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -122,6 +126,7 @@ public class CuotaCredito {
         this.pagada = false;
         this.fechaPago = null;
         this.montoPagado = null;
+        this.cuentaId = null;
     }
 
     /** Si la cuota venció y sigue sin pagarse. */
@@ -131,6 +136,14 @@ public class CuotaCredito {
 
     void asignarCredito(Credito credito) {
         this.credito = credito;
+    }
+
+    public UUID getCuentaId() {
+        return cuentaId;
+    }
+
+    public void setCuentaId(UUID cuentaId) {
+        this.cuentaId = cuentaId;
     }
 
     public UUID getId() {

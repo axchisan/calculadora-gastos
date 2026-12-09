@@ -5,7 +5,11 @@ import '../../core/formato.dart';
 import '../../core/tema.dart';
 import '../../datos/cliente_api.dart';
 import '../../dominio/credito.dart';
+import '../../dominio/cuentas_y_sueldo.dart';
 import '../../estado/creditos.dart';
+import '../../estado/cuentas.dart';
+import '../comun/componentes.dart';
+import '../comun/iconos.dart';
 import 'widgets/simulador_abono.dart';
 
 /// El detalle de un crédito: por dónde va, qué queda y qué pasaría si se adelanta dinero.
@@ -413,8 +417,41 @@ class _FilaCuota extends ConsumerWidget {
   }
 
   Future<void> _cambiar(BuildContext context, WidgetRef ref) async {
+    String? cuentaId;
+    if (!cuota.pagada) {
+      // Un crédito se suele pagar desde la cuenta del mismo banco: se pregunta de cuál salió
+      // para que baje el saldo correcto. Con una sola cuenta no hay nada que preguntar.
+      final cuentas = ref.read(cuentasActivasProvider);
+      if (cuentas.length > 1) {
+        final principal = cuentaPrincipal(cuentas);
+        final elegida = await abrirHoja<Cuenta>(
+          context,
+          titulo: 'Pagar la cuota ${cuota.numero}',
+          subtitulo: '¿De qué cuenta salió?',
+          contenido: (ctx) => Panel.lista(
+            filas: [
+              for (final c in [
+                ?principal,
+                ...cuentas.where((c) => c.id != principal?.id),
+              ])
+                Fila(
+                  inicio: IconoCaja(Iconos.deCuenta(c.tipo)),
+                  titulo: c.nombre,
+                  alTocar: () => Navigator.pop(ctx, c),
+                ),
+            ],
+          ),
+        );
+        if (elegida == null || !context.mounted) return;
+        cuentaId = elegida.id;
+      }
+    }
     try {
-      await ref.read(marcarCuotaProvider)(cuota.id, pagada: !cuota.pagada);
+      await ref.read(marcarCuotaProvider)(
+        cuota.id,
+        pagada: !cuota.pagada,
+        cuentaId: cuentaId,
+      );
     } on ErrorApi catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(

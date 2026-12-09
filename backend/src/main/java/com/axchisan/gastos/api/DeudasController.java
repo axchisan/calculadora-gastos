@@ -144,7 +144,7 @@ public class DeudasController {
     public ResponseEntity<AbonoDto> abonar(@PathVariable UUID deudaId,
                                            @Valid @RequestBody AbonarDeudaRequest peticion) {
         var abono = deudas.registrarAbono(UsuarioActual.id(), deudaId, peticion.monto(),
-                peticion.fecha(), peticion.mesId(), peticion.nota());
+                peticion.fecha(), peticion.mesId(), peticion.nota(), peticion.cuentaId());
         return ResponseEntity.status(HttpStatus.CREATED).body(AbonoDto.de(abono));
     }
 

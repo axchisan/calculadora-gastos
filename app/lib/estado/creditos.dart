@@ -61,13 +61,15 @@ final simulacionProvider =
           );
     });
 
-/// Marca una cuota como pagada, o la devuelve a pendiente.
+/// Marca una cuota como pagada (desde [cuentaId], o la principal), o la devuelve a pendiente.
 final marcarCuotaProvider =
-    Provider<Future<void> Function(String, {required bool pagada})>((ref) {
-      return (cuotaId, {required bool pagada}) async {
+    Provider<
+      Future<void> Function(String, {required bool pagada, String? cuentaId})
+    >((ref) {
+      return (cuotaId, {required bool pagada, String? cuentaId}) async {
         await ref
             .read(repositorioCreditosProvider)
-            .marcarCuota(cuotaId, pagada: pagada);
+            .marcarCuota(cuotaId, pagada: pagada, cuentaId: cuentaId);
         // Cambia el saldo, el estado y el cuadro entero.
         ref.invalidate(creditosProvider);
         ref.invalidate(cuadroProvider);

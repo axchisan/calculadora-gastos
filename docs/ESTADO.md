@@ -1,17 +1,17 @@
 # Estado de la aplicación
 
-Actualizado el **28 de noviembre de 2026**. Este documento resume cómo está todo y qué
+Actualizado el **8 de diciembre de 2026**. Este documento resume cómo está todo y qué
 falta, para retomar el trabajo sin tener que reconstruirlo.
 
 ## Versiones en uso
 
 | Pieza | Versión | Dónde |
 |---|---|---|
-| App en el teléfono y la web | **2.5.0+37** | APK instalado por cable · gastos.axchisan.com |
-| App en el Mac | **2.5.0+37** | `/Applications/Mis gastos.app` |
+| App en el teléfono y la web | **2.6.0+38** | APK instalado por cable · gastos.axchisan.com |
+| App en el Mac | **2.6.0+38** | `/Applications/Mis gastos.app` |
 | Backend | fase 3c (ETag y `/api/inicio`) | Lambda `calculadora-gastos-api`, alias `live` |
-| Esquema de base de datos | migración **V19** | Neon, proyecto de la Calculadora (V12: movimientos detectados; V13: saldos que siguen a lo apuntado; V14: reglas con deuda; V15: claves de ingesta; V16: día a día del plan; V17: plan de pagos de deudas; V18: gastos en dólares; V19: cuenta de cada movimiento y traslados) |
-| Pruebas | backend **389**, app **175** | todas en verde |
+| Esquema de base de datos | migración **V20** | Neon, proyecto de la Calculadora (V12: movimientos detectados; V13: saldos que siguen a lo apuntado; V14: reglas con deuda; V15: claves de ingesta; V16: día a día del plan; V17: plan de pagos de deudas; V18: gastos en dólares; V19: cuenta de cada movimiento y traslados; V20: cuenta de cuotas y abonos) |
+| Pruebas | backend **394**, app **176** | todas en verde |
 
 ## Rediseño v2 (terminado el 23 nov 2026)
 
@@ -63,6 +63,18 @@ Planteamiento, cobertura medida y fases en **[REGISTRO-AUTOMATICO.md](REGISTRO-A
 | C. Tiempo real: SMS en Android y Apps Script de Gmail | Publicada (2.2.0) |
 | D. Nu, Banco de Bogotá, Nequi | Pendiente |
 | E. Pulido | Pendiente |
+
+## Cuotas y abonos desde cualquier cuenta (2.6.0, 8 dic 2026)
+
+Las cuotas de crédito y los abonos a deudas salían siempre del primer banco. Un crédito se suele
+pagar pasando la plata a la cuenta del mismo banco y pagando desde allá, así que el saldo del
+primer banco bajaba de más y el del otro no bajaba. Ahora:
+
+- **Movimientos → Por pagar** muestra también las cuotas de crédito que vencen en el mes, con
+  «Pagar» (cuenta principal) y «Pagar desde …» para las demás cuentas.
+- En la pantalla del crédito, al marcar una cuota pagada se pregunta de qué cuenta salió.
+- Al registrar un abono o un cobro de una deuda se elige la cuenta. Desde la bandeja, el abono
+  queda en la cuenta del banco que avisó.
 
 ## La cuenta de cada movimiento y los traslados (2.5.0, 28 nov 2026)
 

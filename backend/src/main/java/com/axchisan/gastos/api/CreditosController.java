@@ -91,7 +91,7 @@ public class CreditosController {
     public CuotaDto marcarCuota(@PathVariable UUID cuotaId,
                                 @Valid @RequestBody MarcarCuotaRequest peticion) {
         return CuotaDto.de(creditos.marcarCuota(UsuarioActual.id(), cuotaId, peticion.pagada(),
-                peticion.fecha(), peticion.monto()));
+                peticion.fecha(), peticion.monto(), peticion.cuentaId()));
     }
 
     /**

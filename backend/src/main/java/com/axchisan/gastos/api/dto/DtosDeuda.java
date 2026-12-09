@@ -110,16 +110,17 @@ public final class DtosDeuda {
 
             LocalDate fecha,
             UUID mesId,
-            String nota) {
+            String nota,
+            UUID cuentaId) {
     }
 
     public record AbonoDto(UUID id, UUID deudaId, UUID mesId, BigDecimal monto, LocalDate fecha,
-                           String nota) {
+                           String nota, UUID cuentaId) {
 
         public static AbonoDto de(AbonoDeuda abono) {
             return new AbonoDto(abono.getId(), abono.getDeuda().getId(),
                     abono.getMes() == null ? null : abono.getMes().getId(),
-                    abono.getMonto(), abono.getFecha(), abono.getNota());
+                    abono.getMonto(), abono.getFecha(), abono.getNota(), abono.getCuentaId());
         }
     }
 }
